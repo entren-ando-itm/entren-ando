@@ -75,8 +75,14 @@ Lo que ya se acordó. La IA no debe proponer lo contrario sin hablarlo en el dai
 5. **IA:** siempre a través de una Edge Function de Supabase; la llave `GEMINI_API_KEY` es un secreto
    de Supabase (ENT-28), nunca va en la app. A la IA se manda `id_ejercicio` y `nombre_oficial`,
    **nunca el alias** del usuario (ENT-17).
-6. **Freemium:** los límites se leen de la tabla `plan` (NULL = ilimitado). Premium es simulado; en
-   Supabase cada usuario puede cambiar su propio `id_plan` y se aceptó así porque no hay cobro real.
+6. **Freemium (actualizado en ENT-52):** los límites se leen de `plan` (NULL = ilimitado).
+   El servidor controla `usuario.id_plan`, `suscripcion` y `evento_pago`. La app conserva una copia
+   para uso sin red. La prueba dura 30 días y permite reactivación. Al cancelar (de inmediato) o
+   vencer, se vuelve a Gratuito y se archivan los ciclos excedentes conservando el más reciente.
+   **RN-01 precisada por el PO (25 de noviembre):** en Gratuito el límite cuenta todos los ciclos
+   (activos y archivados): no se puede crear otro ni archivar y reactivar para tener varias rutinas;
+   se edita el que ya se tiene. Los ciclos extra al dejar Premium quedan archivados solo para
+   consultarlos. El historial de entrenamientos no se pierde. Ver `LimiteCiclos`.
 7. **Solicitudes de IA:** la app no puede crear filas en `solicitud_ia` ni en `feedback_ia` en la
    nube; las crea la Edge Function. Así nadie se salta el límite de 3 escaneos al día.
 8. **Sin red:** lo que necesita internet (IA, cámara, inicio de sesión) usa `BotonConRed`; la
@@ -135,6 +141,18 @@ Cosas detectadas que todavía no se arreglan. Quien la resuelva, la tacha (~~as�
 
 ---
 
+## Ideas para después (backlog del PO)
+
+Salieron de probar la app el 25 de noviembre. No están en ningún sprint; si sobra tiempo se
+platican en la planeación. Ya están en Jira: ENT-121 a ENT-128.
+
+* **Progreso por ejercicio:** gráfica del peso de un ejercicio en las últimas semanas (encaja con ENT-71).
+* **Racha de entrenamiento:** "Llevas 5 semanas cumpliendo tu rutina" en Hoy, con los datos del calendario.
+* **Notas por ejercicio:** una nota corta ("agarre cerrado") que aparece la siguiente vez que lo haces.
+* **Recordatorio para entrenar:** notificación local a la hora que elijas, solo en los días de tu rutina.
+
+---
+
 ## Trampas conocidas
 
 Problemas que ya le pasaron a alguien, con su solución.
@@ -178,9 +196,13 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 | `EscrituraLocal` (`insertar`, `actualizar`, `marcarEliminado`) | `lib/core/db/escritura_local.dart` | Toda escritura: llena fechas, UUID y `pendiente_sync` |
 | `Fechas.hoy()`, `Fechas.ahoraIso()`, `Fechas.hoyComoFecha()` | `lib/core/db/fechas.dart` | Fechas en hora de CDMX |
 | `import 'package:entren_ando/core/diseno.dart'` | `lib/core/tema`, `lib/core/componentes` | Tema, medidas y todos los componentes |
+| `CampoFecha` | `lib/core/componentes/fechas.dart` | Elegir una fecha en un calendario (ISO 'aaaa-mm-dd'), con `opcional` y `desde` |
 | `hayRedProvider` y `ref.read(hayRedProvider.notifier).revisar()` | `lib/core/conectividad/conectividad.dart` | Saber si hay internet de verdad y reaccionar cuando vuelve la red (ENT-44) |
 | `BotonConRed` | `lib/core/conectividad/boton_con_red.dart` | Botones que necesitan internet |
 | `ClienteSupabase.cliente` | `lib/features/nube/cliente_supabase.dart` | El cliente de Supabase (null si no hay `.env`). ENT-41 inicia sesión con él |
+| `Cuenta.eliminarCuenta()` y Edge Function `eliminar-cuenta` | `lib/features/cuenta/sesion_cuenta.dart`, `supabase/functions/eliminar-cuenta/` | Borrar la cuenta en la nube (cascada) y luego la base local y su llave (ENT-51) |
+| `BaseDatos.borrarTodo()` | `lib/core/db/base_datos.dart` | Borra la base local y su llave; la siguiente lectura crea una nueva (ENT-51) |
+| Edge Function `premium-prueba` | `supabase/functions/premium-prueba/` | ENT-93 activa Premium para la cuenta autenticada. Devuelve `id_plan`, `id_suscripcion` y `fecha_expiracion` para ENT-94. |
 | `sincronizacionProvider` y `.notifier.sincronizar()` | `lib/core/sync/sincronizacion.dart` | Estado de la sincronización (`ultimaVez`, `bajadas`, `descartadas`) y sincronizar ya: sube y baja (ENT-54) |
 | `MarcasSync` | `lib/core/sync/marcas_sync.dart` | Hora de la última sincronización por usuario (también la de segundo plano) |
 | `IconoSincronizacion` | `lib/features/nube/indicador_sync.dart` | Icono pequeño con el estado del respaldo (ENT-54) |
@@ -191,12 +213,14 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 | `TemporizadorFlotante`, `temporizadorProvider` | `lib/features/entrenamiento/temporizador/` | Descanso o trabajo con hora de fin (lo usa ENT-49) |
 | `diasDeAntiguedad`, `sePuedeEditar` | `lib/features/calendario/override/antiguedad.dart` | Regla de los 30 días (RF-10) para cualquier pantalla que edite días pasados |
 | `mesCalendarioProvider`, `detalleDiaProvider`, `colorearMes` | `lib/features/calendario/` | Colores del mes y detalle de un día (lo usan ENT-70 y ENT-71) |
-| `BitacoraRepositorio`, `ejercicioBitacoraProvider`, `sesionDeHoyProvider` | `lib/features/entrenamiento/bitacora/` | Series de hoy de un ejercicio (guardar, quitar y precarga), terminar ejercicio, estado y comentario de la sesión; ruta `/hoy/ejercicio/:idProgramado` |
+| `BitacoraRepositorio`, `ejercicioBitacoraProvider`, `sesionDeHoyProvider` | `lib/features/entrenamiento/bitacora/` | Series de hoy de un ejercicio (guardar, quitar y precarga), terminar ejercicio, estado y comentario de la sesión, alternativas y "Cambiar solo hoy" (`alternativasProvider`, `sustituir`); ruta `/hoy/ejercicio/:idProgramado` |
 | Rutas `/perfil/catalogo`, `/perfil/editar`, `/perfil/mediciones`, `/perfil/equipo` | `lib/app.dart` | Abrir esas pantallas con `context.push(...)` |
 | `rutinasRepositorioProvider`, `RutinasRepositorio.consultaCicloParaHoy` y `consultaEjerciciosDelDia` | `lib/features/rutinas/rutinas_repositorio.dart` | Ciclos, días y ejercicios programados; el ciclo que usa Hoy (lo necesita ENT-58 para guardar la rutina de la IA) |
 | Rutas `/perfil/ciclos`, `/perfil/ciclos/:idCiclo` y `/perfil/ciclos/:idCiclo/dia/:idDia` | `lib/app.dart` | Abrir Mis ciclos, un ciclo o el editor de un día |
 | `alternativasRepositorioProvider` y `AlternativasRepositorio.consultaAlternativas` | `lib/features/rutinas/alternativas/alternativas_repositorio.dart` | Alternativas de un ejercicio por prioridad, con alias (para cambiar de ejercicio en la sesión, RF-04) |
 | Edge Function `generar-rutina` (`logica.ts`: `MENSAJES`, `ErrorRutina`, `extraerJson`) | `supabase/functions/generar-rutina/` | Rutina semanal con IA; el patrón (JWT, `solicitud_ia` con llave de servicio, errores en español) sirve para ENT-65 y ENT-68 |
+| `RutinasRepositorio.crearCicloCompleto` (`DiaNuevo`, `EjercicioNuevo`) | `lib/features/rutinas/rutinas_repositorio.dart` | Crear un ciclo con sus 7 días, ejercicios y alternativas en una transacción, con el límite RN-01 |
+| `servicioRutinaIaProvider` (`ServicioRutinaIa`) | `lib/features/ia/rutina/rutina_ia_repositorio.dart` | Llamar a una Edge Function con la sesión, espera de 30 s y error en español (patrón para ENT-65 y ENT-68) |
 
 ---
 
@@ -205,6 +229,70 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
+
+* **2026-11-26 · ENT-121 · Pablo · PR #29**
+  Qué: la pantalla del ejercicio muestra las series una por una ("Serie 2 de 4", barra de avance y
+  las hechas arriba); se marcan en orden y solo se quita el ✓ de la última (`SerieFueraDeOrden`).
+  "Terminar ejercicio" con un toque completa las que faltan con la precarga
+  (`BitacoraRepositorio.terminarCompleto`); manteniéndolo presionado se confirma "Terminar con 2
+  de 4 series" (parcial). En Hoy, tocar la fila abre el ejercicio (también terminado, para
+  corregir) y tocar el círculo lo termina completo; un parcial se ve naranja con "2/4 series".
+  Por qué / decisión (PO): el día es **completo con el 80% de las series objetivo**
+  (`umbralDiaCompleto`, `estadoSesion`); cambia la regla de ENT-90 de Paola. Toca
+  `lib/features/entrenamiento` (Paola).
+  También (pedido del PO al probar): un ejercicio terminado no deja quitar series hasta "Volver a
+  abrir"; la tarjeta de la sesión en Hoy se calcula con las series de hoy ("Sesión sin empezar",
+  "Sesión parcial · 6 de 16 series", "Día completo"); mantener presionado "Seguir entrenando"
+  termina el día como va (`BitacoraRepositorio.terminarDia`); en el editor, un día de descanso sin
+  ejercicios se abre en modo Rutina (toca `pantalla_editor_dia.dart` de Axel). Las fechas del ciclo
+  (Nuevo ciclo, Editar ciclo y rutina con IA) ya no se escriben: se eligen con el componente nuevo
+  `CampoFecha` (calendario en hoja inferior, en español sin paquetes nuevos); el fin empieza vacío.
+  Para el siguiente: usa `CampoFecha` para cualquier fecha que capture el usuario.
+  Sin peso (0 kg) se muestran solo las repeticiones ("10 reps", "3 × 10") en el ejercicio, Hoy,
+  el editor y el calendario; y en el detalle del calendario un ejercicio terminado sin series ya no
+  lleva la palomita verde (toca `pantalla_calendario.dart` de Paola).
+  El color de cada ejercicio (Hoy y detalle del calendario) sale de sus series marcadas, se haya
+  tocado o no "Terminar ejercicio": todas = verde, al menos una = naranja ("1/3 series"), ninguna =
+  pendiente (`EjercicioDelDia.completo`/`parcial`, `EjercicioDelDiaPasado.completo`/`parcial`). Así
+  se puede hacer una serie de cada ejercicio y volver después. Al registrar algo de hoy se refresca también el calendario con
+  `refrescarSesionDeHoy(ref)` (`lib/features/entrenamiento/refrescar_hoy.dart`): úsalo en vez de
+  invalidar los proveedores uno por uno.
+
+* **2026-11-26 · ENT-51 · Pablo · PR #28**
+  Qué: Perfil → Cuenta y privacidad → "Eliminar mi cuenta y mis datos" pide escribir ELIMINAR y
+  necesita internet (sin red, `Aviso.sinRed` y no se borra nada). La Edge Function `eliminar-cuenta`
+  toma el usuario del JWT y lo borra de `auth.users` con la llave de servicio; la cascada borra todo
+  en la nube. Solo si eso sale bien, `Cuenta.eliminarCuenta` borra la base local y su llave
+  (`BaseDatos.borrarTodo`, `LlaveCifrado.borrar`), las marcas de sincronización y la sesión, y abre
+  el registro. El demo no se puede eliminar.
+  Para el siguiente: publicar con `supabase functions deploy eliminar-cuenta`. Cerrar sesión sigue
+  sin borrar datos (decisión 16); eliminar la cuenta sí borra todo el celular, también lo de otras
+  cuentas que hayan entrado en él.
+
+* **2026-11-25 · ENT-127, ENT-41 y RN-01 · Pablo · PR #25**
+  Saludo según la hora en Hoy ("Buenas noches, Pablo", toca `pantalla_hoy.dart` de Paola); hoja de
+  bienvenida al entrar; mensajes de Supabase (correo inválido, demasiados intentos); la
+  sincronización también arranca al recuperar la sesión y al cambiar de usuario (toca
+  `sincronizacion.dart` de Ángel); RN-01 precisada: Gratuito tiene 1 ciclo en total (toca rutinas de
+  Axel, ver decisión 6).
+
+* **2026-11-24 · ENT-52 (ENT-95) · Pablo · PR pendiente**
+  Cancelar Premium (de inmediato) y vencimiento a los 30 días: funciones `cancelar_premium_prueba` y
+  `vencer_premium_prueba` (pg_cron diario) en `ajustes_ent52.sql`, y `PlanLocal` en `lib/core/db` para
+  archivar los ciclos que sobran y vencer sin red. La compra simulada ya funciona también en la
+  versión release (entrega escolar); se apaga con el secreto `PREMIUM_PRUEBA_HABILITADA=false`.
+  Para el siguiente: después de bajar cambios, el motor llama a `PlanLocal` (toca `motor_sync.dart` de Ángel).
+
+* **2026-11-24 · ENT-52 (ENT-94) · Pablo · PR pendiente**
+  Premium abre desde Ajustes, Cuenta y el límite de Mis ciclos en `/perfil/premium`.
+  Precio y beneficios salen del catálogo local. En debug, la compra con red copia el plan
+  confirmado por ENT-93 sin alterar las ediciones pendientes del perfil. Verificado en Pixel 4
+  en modo avión: se ven precio y límites, y el botón queda desactivado. ENT-95 agrega la baja.
+
+* **2026-11-24 · ENT-52 (ENT-93) · Pablo · PR pendiente**
+  Activación de 30 días en una transacción, con una sola compra al repetirla. La sincronización
+  conserva el plan del servidor al subir cambios del perfil. Aplicar `supabase/ajustes_ent52.sql`
+  y publicar la función en el entorno de prueba. Quedan la pantalla, la baja y el vencimiento.
 
 * **2026-11-18 · ENT-41, ENT-42 y ENT-43 · Pablo · PR #18**
   Qué: inicio de sesión, crear cuenta y recuperar contraseña con Supabase Auth (usa
@@ -310,6 +398,16 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Axel · perfil, catálogo, rutinas e IA (`lib/features/perfil`, `lib/features/rutinas`, `lib/features/ia`)
 
+* **2026-11-24 · ENT-58 (ENT-102, ENT-103) · Axel · PR #24**
+  Qué: Mis ciclos → "Generar con IA" (con `BotonConRed`): llama a `generar-rutina` (ENT-57) con el
+  perfil, la última medición, el equipo y el catálogo (peso corporal + equipo del usuario, solo id y
+  nombre oficial). La propuesta se edita en memoria (días, ejercicios, series, reps, peso, descanso)
+  y solo se guarda al tocar "Guardar rutina", con RN-01 (archivar el ciclo activo o ver Premium).
+  Por qué / decisión: se guarda con `RutinasRepositorio.crearCicloCompleto` en una sola transacción
+  y crea la `solicitud_ia` local con el mismo id de la nube (decisión 13). Espera máxima de 30 s.
+  Para el siguiente: necesita la sesión real de Supabase (no el demo sin `DEMO_PASSWORD`) y la
+  función publicada; sin eso muestra un error claro y ofrece crear la rutina a mano.
+
 * **2026-11-24 · ENT-57 (ENT-100, ENT-101) · Axel · PR #23**
   Qué: Edge Function `supabase/functions/generar-rutina`: valida el JWT, pide a Gemini Flash una
   semana en JSON con esquema, valida los ids contra la tabla `ejercicio` y registra `solicitud_ia`
@@ -359,7 +457,7 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   que la valida la nube (decisión 17). Pruebas en `test/antiguedad_test.dart`.
   Para el siguiente: si otro módulo necesita saber si un día se puede editar, usa `sePuedeEditar`.
 
-* **2026-11-25 · ENT-60 (ENT-106, ENT-107, ENT-108) · Paola · PR #(pendiente)**
+* **2026-11-25 · ENT-60 (ENT-106, ENT-107, ENT-108) · Paola · PR #27**
   Qué: pestaña Calendario con el mes completo (`04_calendario.png`): verde, naranja, azul y gris; hoy
   en tinta y los días que vienen sin color. Flechas para cambiar de mes ("Volver a hoy") y hoja al
   tocar un día con ejercicios, series y comentario. En debug muestra cuánto tardó en cargar el mes.
@@ -370,6 +468,18 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   no hay color (con los datos demo cuenta desde la sesión más antigua).
   Para el siguiente: ENT-70 agrega en la hoja del día el cambio de lo que pasó (override de 30 días)
   e invalida `mesCalendarioProvider`. Se quitó `ultimosDiasProvider` (nadie más lo usaba).
+
+* **2026-11-24 · ENT-59 (ENT-104, ENT-105) · Paola · PR #26**
+  Qué: botón "Cambiar solo hoy" en la pantalla del ejercicio con las alternativas de
+  `alternativa_ejercicio` por prioridad (sin alternativas no aparece). Al elegir una, el
+  `registro_ejercicio` de hoy guarda el `id_ejercicio` de la alternativa con `es_sustitucion = 1`
+  y el `id_programado` del original. La hoja permite volver al original. Hoy muestra el nombre de la
+  alternativa y la precarga usa el historial de la alternativa.
+  Por qué / decisión: nunca se toca `ejercicio_programado`, así que mañana y la plantilla siguen con
+  el original. No se puede cambiar si ya hay series guardadas hoy (serían de otro ejercicio): hay que
+  quitarles la ✓ primero.
+  Para el siguiente: para saber qué se hizo hoy, usa `registro_ejercicio.id_ejercicio`, no el de
+  `ejercicio_programado`.
 
 * **2026-11-17 · ENT-50 (ENT-90) · Paola · PR #(pendiente)**
   Qué: botón "Terminar ejercicio" en la pantalla del ejercicio (marca `registro_ejercicio.completado`
