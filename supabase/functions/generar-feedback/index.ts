@@ -68,7 +68,12 @@ async function redactarConGemini(prompt: string): Promise<string> {
   } catch {
     throw new ErrorFeedback(504, MENSAJES.sinRespuesta);
   }
-  if (!respuesta.ok) throw errorDeGemini(respuesta.status);
+  if (!respuesta.ok) {
+    // Se registra en los logs de la función para saber qué contestó Gemini.
+    const detalle = await respuesta.text().catch(() => '');
+    console.error('generar-feedback: Gemini respondió', respuesta.status, detalle.slice(0, 500));
+    throw errorDeGemini(respuesta.status);
+  }
   const datos = await respuesta.json().catch(() => null);
   const texto = datos?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (typeof texto !== 'string') throw new ErrorFeedback(502, MENSAJES.respuestaRara);

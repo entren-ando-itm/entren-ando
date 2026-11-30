@@ -73,6 +73,7 @@ export const MENSAJES = {
   sinRespuesta: 'La IA no respondió a tiempo. Intenta de nuevo.',
   respuestaRara: 'La IA respondió algo que no se pudo leer. Intenta de nuevo.',
   noConfigurada: 'La IA no está configurada en el servidor. Avísale al equipo.',
+  ocupada: 'La IA está saturada en este momento. Intenta de nuevo en unos minutos.',
 } as const;
 
 /** Máximo de generaciones inmediatas (modo demo) por usuario al día. */
@@ -291,6 +292,9 @@ export function leerMensaje(texto: string): string {
 /** Traduce el código HTTP de Gemini a un error para el usuario. */
 export function errorDeGemini(estado: number): ErrorFeedback {
   if (estado === 429) return new ErrorFeedback(429, MENSAJES.cuota);
-  if (estado === 401 || estado === 403) return new ErrorFeedback(500, MENSAJES.noConfigurada);
+  if (estado === 400 || estado === 401 || estado === 403 || estado === 404) {
+    return new ErrorFeedback(500, MENSAJES.noConfigurada);
+  }
+  if (estado === 503) return new ErrorFeedback(503, MENSAJES.ocupada);
   return new ErrorFeedback(502, MENSAJES.respuestaRara);
 }
