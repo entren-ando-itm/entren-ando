@@ -53,11 +53,15 @@ export const MENSAJES = {
   respuestaRara: 'La IA respondió algo que no se pudo leer. Intenta de nuevo o crea tu rutina a mano.',
   noConfigurada: 'La IA no está configurada en el servidor. Avísale al equipo.',
   sinEjercicios: 'La IA no propuso ejercicios del catálogo. Intenta de nuevo o crea tu rutina a mano.',
-  soloPremium: 'La rutina con IA es parte de Premium',
+  soloPremium: 'La rutina con IA es parte de Premium.',
+  sinSincronizar: 'Tu cuenta todavía no se sincroniza. Conéctate a internet, espera unos segundos e intenta de nuevo.',
 } as const;
 
 /** Código que acompaña al 403 para que la app ofrezca "Ver Premium" (ENT-129). */
 export const CODIGO_SOLO_PREMIUM = 'solo_premium';
+
+/** Código del 409 cuando la cuenta aún no tiene su fila en la nube (ENT-129). */
+export const CODIGO_SIN_SINCRONIZAR = 'sin_sincronizar';
 
 /** Lo que el servidor sabe del usuario para aplicar la regla A del PO (ENT-129). */
 export interface UsoRutinaIa {

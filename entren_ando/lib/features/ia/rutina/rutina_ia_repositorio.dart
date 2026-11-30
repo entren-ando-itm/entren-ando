@@ -91,7 +91,7 @@ abstract final class MensajesRutinaIa {
   static const tardo = 'La IA tardó demasiado. Intenta de nuevo o crea tu rutina a mano.';
   static const generico = 'No se pudo generar la rutina. Intenta de nuevo o crea tu rutina a mano.';
   static const respuestaRara = 'La IA respondió algo que no se pudo leer. Intenta de nuevo.';
-  static const soloPremium = 'La rutina con IA es parte de Premium';
+  static const soloPremium = 'La rutina con IA es parte de Premium.';
 }
 
 /// Llama a la función generar-rutina (ENT-57). Se puede cambiar en pruebas.

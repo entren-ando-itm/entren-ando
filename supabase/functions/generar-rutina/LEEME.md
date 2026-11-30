@@ -38,6 +38,7 @@ del usuario, solo con `id_ejercicio` y `nombre_oficial`.
 | 400 | Faltan datos del perfil |
 | 401 | Sin sesión |
 | 403 | Gratuito que ya tiene un ciclo o ya usó su rutina con IA (ENT-129); trae `codigo: "solo_premium"` y no se llama a Gemini |
+| 409 | La cuenta todavía no se sincroniza (no tiene fila en `usuario`); trae `codigo: "sin_sincronizar"` |
 | 429 | Se acabó la cuota de Gemini |
 | 500 | Falta configurar la llave |
 | 502 | Gemini respondió algo que no se pudo leer |

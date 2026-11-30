@@ -9,6 +9,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
   bloquearRutinaIa,
+  CODIGO_SIN_SINCRONIZAR,
   CODIGO_SOLO_PREMIUM,
   ErrorRutina,
   errorDeGemini,
@@ -101,7 +102,10 @@ Deno.serve(async (req) => {
   try {
     const { data: filaUsuario, error: errorUsuario } = await servidor
       .from('usuario').select('id_plan').eq('id_usuario', usuario.id).maybeSingle();
-    if (errorUsuario || !filaUsuario) throw errorUsuario ?? new Error('usuario sin fila');
+    if (errorUsuario) throw errorUsuario;
+    // Cuenta nueva que todavía no se sincroniza: su fila de usuario no existe en la
+    // nube y solicitud_ia no se podría guardar (llave foránea). Mensaje claro, no 500.
+    if (!filaUsuario) return responder(409, { error: MENSAJES.sinSincronizar, codigo: CODIGO_SIN_SINCRONIZAR });
     const { data: filaPlan, error: errorPlan } = await servidor
       .from('plan').select('max_ciclos_activos').eq('id_plan', filaUsuario.id_plan).maybeSingle();
     if (errorPlan || !filaPlan) throw errorPlan ?? new Error('plan no encontrado');
