@@ -9,6 +9,7 @@ import '../../core/db/datos_prueba.dart';
 import '../../core/db/usuario_actual.dart';
 import '../../core/diseno.dart';
 import '../nube/indicador_sync.dart';
+import '../ia/feedback/feedback_repositorio.dart';
 import 'perfil_repositorio.dart';
 
 /// Pestaña Perfil (módulo perfil).
@@ -23,6 +24,7 @@ class PantallaPerfil extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final resumen = ref.watch(resumenPerfilProvider);
     final modo = ref.watch(modoTemaProvider);
+    final sinLeer = ref.watch(feedbacksSinLeerProvider).value ?? 0;
     // Reiniciar borra la base del celular: solo tiene sentido con el demo.
     final esDemo = ref.watch(sesionActualProvider)?.esDemo ?? false;
     final oscuro = modo == ThemeMode.dark ||
@@ -126,6 +128,14 @@ class PantallaPerfil extends ConsumerWidget {
                     titulo: 'Mi equipo',
                     icono: Icons.fitness_center_rounded,
                     alTocar: () => context.push('/perfil/equipo'),
+                  ),
+                  // ENT-69: mensajes de feedback de la IA, con cuántos faltan por leer.
+                  FilaAjuste(
+                    titulo: 'Mensajes de la IA',
+                    icono: Icons.auto_awesome_outlined,
+                    fin: sinLeer > 0 ? Pastilla('$sinLeer sin leer', resaltada: true, chica: true) : null,
+                    mostrarFlecha: true,
+                    alTocar: () => context.push('/perfil/feedback'),
                   ),
                   FilaAjuste(
                     titulo: 'Catálogo de ejercicios',

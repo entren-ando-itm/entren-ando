@@ -229,6 +229,15 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
 
+* **2026-11-30 · ENT-69 (ENT-115, ENT-116) · Pablo · PR pendiente**
+  Qué: Perfil → "Mensajes de la IA" (`/perfil/feedback`): lista del más nuevo al más viejo con tipo y
+  periodo ("Semanal · 23 al 29 de noviembre"), "Sin leer" y "Estancamiento"; al tocar uno se abre
+  completo en una hoja y se marca `leido = 1`. Funciona sin internet. "Generar feedback ahora"
+  (con `BotonConRed`) llama a `generar-feedback` y sincroniza para bajar el mensaje.
+  Para el siguiente: `feedbacksSinLeerProvider` cuenta los no leídos (para ENT-66). La pantalla no
+  está en `docs/pantallas/`; se armó con `Tarjeta`, `Pastilla`, `Aviso` y la hoja inferior. Toca
+  `pantalla_perfil.dart` (Axel) para agregar la fila.
+
 * **2026-11-26 · ENT-121 · Pablo · PR #29**
   Qué: la pantalla del ejercicio muestra las series una por una ("Serie 2 de 4", barra de avance y
   las hechas arriba); se marcan en orden y solo se quita el ✓ de la última (`SerieFueraDeOrden`).
