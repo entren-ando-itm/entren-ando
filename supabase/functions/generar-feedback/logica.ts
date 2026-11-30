@@ -27,6 +27,7 @@ export interface SesionDato {
 export interface SerieDato {
   fecha: string;
   id_ejercicio: number;
+  /** Nombre que ve el usuario: su alias si tiene, si no el nombre oficial. */
   nombre_oficial: string;
   peso_kg: number;
   repeticiones: number;
@@ -130,8 +131,16 @@ export function calcularPeriodo(tipo: TipoPeriodo, hoy: string, modo: 'programad
 
 const PRIORIDAD: Record<EstadoSesion, number> = { completa: 3, parcial: 2, descanso: 1 };
 
-/** Cuenta los días por color. Si un día tiene varias sesiones, gana la "mejor". */
-export function contarDias(periodo: Periodo, sesiones: SesionDato[]): ConteoDias {
+/** Día de la semana de 1 (lunes) a 7 (domingo), igual que `dia_rutina.dia_semana`. */
+export const diaSemanaDe = (f: string) => ((aDate(f).getUTCDay() + 6) % 7) + 1;
+
+/**
+ * Cuenta los días por color. Si un día tiene varias sesiones, gana la "mejor".
+ * [diasEntreno] son los `dia_semana` con entrenamiento del ciclo activo: un día sin
+ * sesión que no toca entrenar es descanso (azul), como en el calendario de la app,
+ * y solo los que sí tocaban son grises. Sin rutina (undefined), todo día sin sesión es gris.
+ */
+export function contarDias(periodo: Periodo, sesiones: SesionDato[], diasEntreno?: number[]): ConteoDias {
   const porDia = new Map<string, EstadoSesion>();
   for (const s of sesiones) {
     if (s.fecha < periodo.inicio || s.fecha > periodo.fin) continue;
@@ -144,7 +153,17 @@ export function contarDias(periodo: Periodo, sesiones: SesionDato[]): ConteoDias
     else if (estado === 'parcial') conteo.naranja++;
     else conteo.azul++;
   }
-  conteo.gris = diasEntre(periodo.inicio, periodo.fin) - porDia.size;
+  const total = diasEntre(periodo.inicio, periodo.fin);
+  if (diasEntreno === undefined) {
+    conteo.gris = total - porDia.size;
+    return conteo;
+  }
+  for (let i = 0; i < total; i++) {
+    const fecha = sumarDias(periodo.inicio, i);
+    if (porDia.has(fecha)) continue;
+    if (diasEntreno.includes(diaSemanaDe(fecha))) conteo.gris++;
+    else conteo.azul++;
+  }
   return conteo;
 }
 
@@ -222,9 +241,9 @@ export function construirPrompt(d: DatosFeedback): string {
     `Eres un entrenador personal que escribe el resumen ${d.periodo.tipo} de un deportista en una app de gimnasio.`,
     '',
     `DATOS DEL PERIODO (${d.periodo.inicio} a ${d.periodo.fin}):`,
-    `- Días completos: ${d.dias.verde}. Parciales: ${d.dias.naranja}. Descanso: ${d.dias.azul}. Sin registro: ${d.dias.gris}.`,
+    `- Días completos: ${d.dias.verde}. Parciales: ${d.dias.naranja}. Descanso: ${d.dias.azul}. Días que tocaba entrenar sin registro: ${d.dias.gris}.`,
     `- Días de entrenamiento planeados por semana: ${d.dias_por_semana}.`,
-    '- Ejercicios (nombre oficial: volumen total en kg; peso máximo por semana en kg):',
+    '- Ejercicios (nombre: volumen total en kg; peso máximo por semana en kg):',
     ...(ejercicios.length > 0 ? ejercicios : ['  ninguno']),
     `- Ejercicios estancados (mismo peso máximo 3 semanas seguidas): ${d.estancados.join(', ') || 'ninguno'}.`,
     `- Comentarios del deportista: ${comentarios.join(' | ') || 'ninguno'}.`,

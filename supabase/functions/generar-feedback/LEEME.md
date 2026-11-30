@@ -43,8 +43,12 @@ usuario falla sigue con los demás. Responde `{periodo, generados, omitidos, fal
 
 ## Desplegar y probar
 
+Va con `--no-verify-jwt` porque pg_cron llama sin JWT (solo con `x-cron-secreto`); sin esa
+opción Supabase rechaza la llamada con 401 antes de llegar a la función. El modo usuario
+sigue protegido: la función revisa el JWT con `auth.getUser()` y sin sesión responde 401.
+
 ```
-supabase functions deploy generar-feedback
+supabase functions deploy generar-feedback --no-verify-jwt
 deno test supabase/functions/generar-feedback
 ```
 

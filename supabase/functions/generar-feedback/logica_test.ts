@@ -6,6 +6,7 @@ import {
   calcularPeriodo,
   construirPrompt,
   contarDias,
+  diaSemanaDe,
   type DatosFeedback,
   detectarEstancamiento,
   ErrorFeedback,
@@ -56,6 +57,15 @@ Deno.test('contarDias: colores, gana la mejor sesión del día y el resto es gri
     { fecha: '2026-11-30', estado: 'completa' }, // fuera del periodo
   ]);
   assertEquals(conteo, { verde: 1, naranja: 1, azul: 1, gris: 4 });
+});
+
+Deno.test('contarDias con rutina: los días sin sesión que no tocaba entrenar son descanso, no grises', () => {
+  const periodo = calcularPeriodo('semanal', '2026-11-30', 'programado'); // lunes 23 a domingo 29
+  // Rutina de lunes, miércoles y viernes. Entrenó el lunes; miércoles y viernes sin registro.
+  const conteo = contarDias(periodo, [{ fecha: '2026-11-23', estado: 'completa' }], [1, 3, 5]);
+  assertEquals(conteo, { verde: 1, naranja: 0, azul: 4, gris: 2 });
+  assertEquals(diaSemanaDe('2026-11-23'), 1);
+  assertEquals(diaSemanaDe('2026-11-29'), 7);
 });
 
 Deno.test('resumirEjercicios: volumen = peso × reps y máximo por semana', () => {

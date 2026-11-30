@@ -10,6 +10,9 @@
 // Las cuentas (días por color, volumen, estancamiento) las hace logica.ts; Gemini
 // solo redacta el mensaje. Si no hubo entrenamientos se guarda un mensaje fijo y
 // no se llama a Gemini. La llave de Gemini es un secreto de Supabase.
+//
+// Se publica con --no-verify-jwt: pg_cron no manda un JWT, solo x-cron-secreto.
+// El modo usuario revisa el JWT aquí mismo con auth.getUser().
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
   bloquearInmediato,
@@ -107,13 +110,32 @@ async function juntarDatos(db: SupabaseClient, idUsuario: string, periodo: Perio
     peso_kg: Number(f.peso_kg),
     repeticiones: Number(f.repeticiones),
   }));
+  // Alias del usuario: el mensaje nombra los ejercicios como él los ve en la app.
+  const { data: alias } = await db.from('usuario_ejercicio')
+    .select('id_ejercicio, nombre_alias').eq('id_usuario', idUsuario).eq('eliminado', false);
+  const nombres = new Map<number, string>();
+  for (const a of (alias ?? []) as { id_ejercicio: number; nombre_alias: string | null }[]) {
+    if (a.nombre_alias?.trim()) nombres.set(a.id_ejercicio, a.nombre_alias.trim());
+  }
+  for (const s of series) s.nombre_oficial = nombres.get(s.id_ejercicio) ?? s.nombre_oficial;
+
+  // Días con entrenamiento del ciclo activo, para no contar los descansos como grises.
+  const { data: ciclo } = await db.from('ciclo_rutina').select('id_ciclo')
+    .eq('id_usuario', idUsuario).eq('estado', 'activo').eq('eliminado', false).limit(1).maybeSingle();
+  let diasEntreno: number[] | undefined;
+  if (ciclo) {
+    const { data: dias } = await db.from('dia_rutina').select('dia_semana')
+      .eq('id_ciclo', ciclo.id_ciclo).eq('es_descanso', false).eq('eliminado', false);
+    diasEntreno = ((dias ?? []) as { dia_semana: number }[]).map((d) => d.dia_semana);
+  }
+
   const delPeriodo = series.filter((s) => s.fecha >= periodo.inicio);
   const listaSesiones = (sesiones ?? []) as SesionDato[];
 
   return {
     periodo,
     dias_por_semana: perfil?.dias_por_semana ?? 3,
-    dias: contarDias(periodo, listaSesiones),
+    dias: contarDias(periodo, listaSesiones, diasEntreno),
     ejercicios: resumirEjercicios(delPeriodo),
     estancados: detectarEstancamiento(series, periodo.fin),
     comentarios: listaSesiones.map((s) => s.comentario ?? '').filter((c) => c.trim().length > 0),
@@ -129,6 +151,11 @@ async function generarParaUsuario(db: SupabaseClient, idUsuario: string, periodo
 
   if (sinEntrenos(datos)) {
     mensaje = MENSAJE_SIN_ENTRENOS[periodo.tipo]; // sin Gemini: no gasta cuota ni inventa
+    // Se registra igual, para que el límite de 3 al día también cuente estos.
+    idSolicitud = crypto.randomUUID();
+    const { error } = await db.from('solicitud_ia')
+      .insert({ id_solicitud: idSolicitud, id_usuario: idUsuario, tipo: 'feedback', estado: 'completada' });
+    if (error) throw error;
   } else {
     idSolicitud = crypto.randomUUID();
     const { error } = await db.from('solicitud_ia')
@@ -158,7 +185,7 @@ async function generarParaUsuario(db: SupabaseClient, idUsuario: string, periodo
   };
   const { error } = await db.from('feedback_ia').insert(fila);
   if (error) throw error;
-  return { ...fila, estancados: datos.estancados, uso_gemini: idSolicitud !== null };
+  return { ...fila, estancados: datos.estancados, uso_gemini: !sinEntrenos(datos) };
 }
 
 /** Modo programado: todos los usuarios con esa frecuencia, sin repetir periodos. */

@@ -229,6 +229,21 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
 
+* **2026-11-29 · ENT-68 (ENT-113, ENT-114, ENT-115) · Pablo · PR pendiente**
+  Qué: Edge Function `generar-feedback` (solo servidor; la pantalla es ENT-69). Junta sesiones,
+  series hechas (`completada_en` no nulo), alias y lesiones; `logica.ts` cuenta días por color,
+  volumen y **estancamiento** (mismo peso máximo 3 semanas seguidas) y Gemini solo redacta el
+  mensaje. Sin entrenamientos guarda un mensaje fijo sin llamar a Gemini. Modo usuario
+  (`{"ahora": true}`, máximo 3 al día) y modo programado con pg_cron (semanal Premium, mensual
+  Gratuito; no repite periodos). Los días sin sesión que no tocaba entrenar según el ciclo activo
+  cuentan como descanso, no como grises.
+  Por qué / decisión (PO): el estancamiento lo calcula el código, no la IA; la generación
+  inmediata analiza "hasta hoy" según el plan.
+  Para el siguiente: publicar con `supabase functions deploy generar-feedback --no-verify-jwt`
+  (pg_cron no manda JWT) y correr `supabase/ajustes_ent68.sql` en el SQL Editor (pg_net, Vault y
+  cron). Secretos: `GEMINI_API_KEY` y `CRON_SECRETO`. Pruebas: `deno test supabase/functions/generar-feedback`.
+  Las series que se guarden sin `completada_en` no cuentan en el feedback.
+
 * **2026-11-26 · ENT-121 · Pablo · PR #29**
   Qué: la pantalla del ejercicio muestra las series una por una ("Serie 2 de 4", barra de avance y
   las hechas arriba); se marcan en orden y solo se quita el ✓ de la última (`SerieFueraDeOrden`).
