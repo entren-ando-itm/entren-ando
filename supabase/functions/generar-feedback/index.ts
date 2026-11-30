@@ -1,0 +1,243 @@
+// Edge Function generar-feedback (ENT-68: ENT-113, ENT-114 y ENT-115).
+//
+// Dos modos:
+// 1. Usuario (demo, ENT-115): la app llama con el JWT y {"ahora": true}. Genera
+//    el feedback "hasta hoy" según su plan. Máximo 3 al día (MAX_INMEDIATOS_DIA).
+// 2. Programado (ENT-114): pg_cron llama con la cabecera x-cron-secreto y
+//    {"tipo": "semanal" | "mensual"}. Recorre a los usuarios cuyo plan tiene esa
+//    frecuencia y genera el feedback del periodo anterior cerrado.
+//
+// Las cuentas (días por color, volumen, estancamiento) las hace logica.ts; Gemini
+// solo redacta el mensaje. Si no hubo entrenamientos se guarda un mensaje fijo y
+// no se llama a Gemini. La llave de Gemini es un secreto de Supabase.
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import {
+  bloquearInmediato,
+  calcularPeriodo,
+  contarDias,
+  type DatosFeedback,
+  detectarEstancamiento,
+  ErrorFeedback,
+  errorDeGemini,
+  ESQUEMA_RESPUESTA,
+  fechaCdmx,
+  leerMensaje,
+  lunesDe,
+  MENSAJE_SIN_ENTRENOS,
+  MENSAJES,
+  type Periodo,
+  resumirEjercicios,
+  type SerieDato,
+  type SesionDato,
+  sinEntrenos,
+  construirPrompt,
+  sumarDias,
+  type TipoPeriodo,
+} from './logica.ts';
+
+const MODELO = Deno.env.get('GEMINI_MODELO') ?? 'gemini-2.5-flash';
+const URL_GEMINI = Deno.env.get('GEMINI_URL_BASE') ?? 'https://generativelanguage.googleapis.com';
+const ESPERA_GEMINI_MS = 20_000;
+
+const CABECERAS = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secreto',
+};
+const responder = (estado: number, cuerpo: unknown) =>
+  new Response(JSON.stringify(cuerpo), { status: estado, headers: CABECERAS });
+
+/** Llama a Gemini pidiendo {"mensaje": "..."}. Devuelve el mensaje ya limpio. */
+async function redactarConGemini(prompt: string): Promise<string> {
+  const llave = Deno.env.get('GEMINI_API_KEY');
+  if (!llave) throw new ErrorFeedback(500, MENSAJES.noConfigurada);
+  let respuesta: Response;
+  try {
+    respuesta = await fetch(`${URL_GEMINI}/v1beta/models/${MODELO}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: ESQUEMA_RESPUESTA, temperature: 0.6 },
+      }),
+      signal: AbortSignal.timeout(ESPERA_GEMINI_MS),
+    });
+  } catch {
+    throw new ErrorFeedback(504, MENSAJES.sinRespuesta);
+  }
+  if (!respuesta.ok) throw errorDeGemini(respuesta.status);
+  const datos = await respuesta.json().catch(() => null);
+  const texto = datos?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (typeof texto !== 'string') throw new ErrorFeedback(502, MENSAJES.respuestaRara);
+  return leerMensaje(texto);
+}
+
+/** Junta de la base lo que necesita logica.ts para un usuario y un periodo. */
+async function juntarDatos(db: SupabaseClient, idUsuario: string, periodo: Periodo): Promise<DatosFeedback> {
+  const { data: perfil } = await db.from('perfil_entrenamiento')
+    .select('dias_por_semana, notas_lesiones')
+    .eq('id_usuario', idUsuario).eq('eliminado', false).maybeSingle();
+
+  const { data: sesiones, error: errorSesiones } = await db.from('sesion_entrenamiento')
+    .select('fecha, estado, comentario')
+    .eq('id_usuario', idUsuario).eq('eliminado', false)
+    .gte('fecha', periodo.inicio).lte('fecha', periodo.fin);
+  if (errorSesiones) throw errorSesiones;
+
+  // Para el estancamiento hacen falta 3 semanas, aunque el periodo sea de una.
+  const desdeEstancamiento = sumarDias(lunesDe(periodo.fin), -14);
+  const desde = desdeEstancamiento < periodo.inicio ? desdeEstancamiento : periodo.inicio;
+  const { data: filas, error: errorSeries } = await db.from('serie')
+    .select('peso_kg, repeticiones, registro_ejercicio!inner(id_ejercicio, eliminado, ' +
+      'ejercicio(nombre_oficial), sesion_entrenamiento!inner(fecha, id_usuario, eliminado))')
+    .eq('eliminado', false)
+    .not('completada_en', 'is', null) // solo series hechas
+    .eq('registro_ejercicio.eliminado', false)
+    .eq('registro_ejercicio.sesion_entrenamiento.id_usuario', idUsuario)
+    .eq('registro_ejercicio.sesion_entrenamiento.eliminado', false)
+    .gte('registro_ejercicio.sesion_entrenamiento.fecha', desde)
+    .lte('registro_ejercicio.sesion_entrenamiento.fecha', periodo.fin);
+  if (errorSeries) throw errorSeries;
+
+  // deno-lint-ignore no-explicit-any
+  const series: SerieDato[] = (filas ?? []).map((f: any) => ({
+    fecha: f.registro_ejercicio.sesion_entrenamiento.fecha,
+    id_ejercicio: f.registro_ejercicio.id_ejercicio,
+    nombre_oficial: f.registro_ejercicio.ejercicio?.nombre_oficial ?? `Ejercicio ${f.registro_ejercicio.id_ejercicio}`,
+    peso_kg: Number(f.peso_kg),
+    repeticiones: Number(f.repeticiones),
+  }));
+  const delPeriodo = series.filter((s) => s.fecha >= periodo.inicio);
+  const listaSesiones = (sesiones ?? []) as SesionDato[];
+
+  return {
+    periodo,
+    dias_por_semana: perfil?.dias_por_semana ?? 3,
+    dias: contarDias(periodo, listaSesiones),
+    ejercicios: resumirEjercicios(delPeriodo),
+    estancados: detectarEstancamiento(series, periodo.fin),
+    comentarios: listaSesiones.map((s) => s.comentario ?? '').filter((c) => c.trim().length > 0),
+    notas_lesiones: perfil?.notas_lesiones ?? null,
+  };
+}
+
+/** Genera y guarda el feedback de un usuario. Devuelve la fila guardada. */
+async function generarParaUsuario(db: SupabaseClient, idUsuario: string, periodo: Periodo) {
+  const datos = await juntarDatos(db, idUsuario, periodo);
+  let mensaje: string;
+  let idSolicitud: string | null = null;
+
+  if (sinEntrenos(datos)) {
+    mensaje = MENSAJE_SIN_ENTRENOS[periodo.tipo]; // sin Gemini: no gasta cuota ni inventa
+  } else {
+    idSolicitud = crypto.randomUUID();
+    const { error } = await db.from('solicitud_ia')
+      .insert({ id_solicitud: idSolicitud, id_usuario: idUsuario, tipo: 'feedback', estado: 'pendiente' });
+    if (error) throw error;
+    try {
+      mensaje = await redactarConGemini(construirPrompt(datos));
+    } catch (e) {
+      await db.from('solicitud_ia').update({ estado: 'fallida', actualizado_en: new Date().toISOString() })
+        .eq('id_solicitud', idSolicitud);
+      throw e;
+    }
+    await db.from('solicitud_ia').update({ estado: 'completada', actualizado_en: new Date().toISOString() })
+      .eq('id_solicitud', idSolicitud);
+  }
+
+  const fila = {
+    id_feedback: crypto.randomUUID(),
+    id_usuario: idUsuario,
+    tipo_periodo: periodo.tipo,
+    periodo_inicio: periodo.inicio,
+    periodo_fin: periodo.fin,
+    mensaje,
+    detecto_estancamiento: datos.estancados.length > 0, // lo decide el código, no Gemini
+    leido: false,
+    actualizado_en: new Date().toISOString(), // así la sincronización lo baja al celular
+  };
+  const { error } = await db.from('feedback_ia').insert(fila);
+  if (error) throw error;
+  return { ...fila, estancados: datos.estancados, uso_gemini: idSolicitud !== null };
+}
+
+/** Modo programado: todos los usuarios con esa frecuencia, sin repetir periodos. */
+async function generarProgramado(db: SupabaseClient, tipo: TipoPeriodo) {
+  const periodo = calcularPeriodo(tipo, fechaCdmx(new Date()), 'programado');
+  const { data: planes, error: errorPlanes } = await db.from('plan').select('id_plan').eq('frecuencia_feedback', tipo);
+  if (errorPlanes) throw errorPlanes;
+  const idsPlan = (planes ?? []).map((p: { id_plan: number }) => p.id_plan);
+  if (idsPlan.length === 0) return { periodo, generados: 0, omitidos: 0, fallidos: 0 };
+
+  const { data: usuarios, error } = await db.from('usuario').select('id_usuario')
+    .in('id_plan', idsPlan).eq('eliminado', false);
+  if (error) throw error;
+
+  let generados = 0, omitidos = 0, fallidos = 0;
+  for (const { id_usuario } of (usuarios ?? []) as { id_usuario: string }[]) {
+    // Si pg_cron corre dos veces, no se duplica el feedback del mismo periodo.
+    const { count } = await db.from('feedback_ia').select('id_feedback', { count: 'exact', head: true })
+      .eq('id_usuario', id_usuario).eq('tipo_periodo', tipo).eq('periodo_inicio', periodo.inicio).eq('eliminado', false);
+    if ((count ?? 0) > 0) { omitidos++; continue; }
+    try {
+      await generarParaUsuario(db, id_usuario, periodo);
+      generados++;
+    } catch (e) {
+      fallidos++; // uno que falle no detiene a los demás
+      console.error('generar-feedback: falló un usuario', e instanceof Error ? e.message : e);
+    }
+  }
+  return { periodo, generados, omitidos, fallidos };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CABECERAS });
+  if (req.method !== 'POST') return responder(405, { error: 'Usa POST.' });
+
+  const url = Deno.env.get('SUPABASE_URL')!;
+  const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+  const cuerpo = await req.json().catch(() => ({}));
+
+  // ---- Modo programado (pg_cron, ENT-114)
+  const secreto = Deno.env.get('CRON_SECRETO');
+  const secretoRecibido = req.headers.get('x-cron-secreto');
+  if (secretoRecibido !== null) {
+    if (!secreto || secretoRecibido !== secreto) return responder(401, { error: 'Secreto inválido.' });
+    if (cuerpo?.tipo !== 'semanal' && cuerpo?.tipo !== 'mensual') return responder(400, { error: 'tipo debe ser semanal o mensual.' });
+    try {
+      return responder(200, await generarProgramado(db, cuerpo.tipo));
+    } catch (e) {
+      console.error('generar-feedback: error en modo programado', e instanceof Error ? e.message : e);
+      return responder(500, { error: 'No se pudo generar el feedback programado.' });
+    }
+  }
+
+  // ---- Modo usuario (demo, ENT-115): el id sale del JWT, no del cuerpo.
+  const comoUsuario = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+  });
+  const { data: sesion } = await comoUsuario.auth.getUser();
+  const usuario = sesion?.user;
+  if (!usuario) return responder(401, { error: MENSAJES.sinSesion });
+  if (cuerpo?.ahora !== true) return responder(400, { error: 'Manda {"ahora": true} para generar tu feedback.' });
+
+  try {
+    // Límite de 3 al día (desde la medianoche de Ciudad de México = 06:00 UTC).
+    const inicioHoy = `${fechaCdmx(new Date())}T06:00:00Z`;
+    const { count } = await db.from('solicitud_ia').select('id_solicitud', { count: 'exact', head: true })
+      .eq('id_usuario', usuario.id).eq('tipo', 'feedback').gte('fecha_hora', inicioHoy);
+    if (bloquearInmediato(count ?? 0)) return responder(429, { error: MENSAJES.limiteHoy, codigo: 'limite_hoy' });
+
+    const { data: filaUsuario } = await db.from('usuario').select('id_plan').eq('id_usuario', usuario.id).maybeSingle();
+    if (!filaUsuario) return responder(400, { error: 'Sincroniza tu cuenta antes de generar tu feedback.' });
+    const { data: plan } = await db.from('plan').select('frecuencia_feedback').eq('id_plan', filaUsuario.id_plan).maybeSingle();
+    const tipo: TipoPeriodo = plan?.frecuencia_feedback === 'semanal' ? 'semanal' : 'mensual';
+
+    const periodo = calcularPeriodo(tipo, fechaCdmx(new Date()), 'ahora');
+    return responder(200, { feedback: await generarParaUsuario(db, usuario.id, periodo) });
+  } catch (e) {
+    if (e instanceof ErrorFeedback) return responder(e.estado, { error: e.message });
+    console.error('generar-feedback: error inesperado', e instanceof Error ? e.message : e);
+    return responder(500, { error: 'Algo falló al generar tu feedback. Intenta de nuevo.' });
+  }
+});
