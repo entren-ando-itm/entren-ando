@@ -76,8 +76,16 @@ async function redactarConGemini(prompt: string): Promise<string> {
   }
   const datos = await respuesta.json().catch(() => null);
   const texto = datos?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (typeof texto !== 'string') throw new ErrorFeedback(502, MENSAJES.respuestaRara);
-  return leerMensaje(texto);
+  if (typeof texto !== 'string') {
+    console.error('generar-feedback: Gemini sin texto', JSON.stringify(datos)?.slice(0, 500));
+    throw new ErrorFeedback(502, MENSAJES.respuestaRara);
+  }
+  try {
+    return leerMensaje(texto);
+  } catch (e) {
+    console.error('generar-feedback: no se pudo leer el mensaje', texto.slice(0, 500));
+    throw e;
+  }
 }
 
 /** Junta de la base lo que necesita logica.ts para un usuario y un periodo. */
