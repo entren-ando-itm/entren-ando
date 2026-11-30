@@ -70,12 +70,15 @@ class PropuestaRutina {
 
 /// Error con un mensaje en español para el usuario.
 class ErrorRutinaIa implements Exception {
-  const ErrorRutinaIa(this.mensaje, {this.irAPerfil = false});
+  const ErrorRutinaIa(this.mensaje, {this.irAPerfil = false, this.verPremium = false});
 
   final String mensaje;
 
   /// true si falta completar el perfil antes de generar.
   final bool irAPerfil;
+
+  /// true si el servidor respondió que la rutina con IA es de Premium (ENT-129).
+  final bool verPremium;
 
   @override
   String toString() => mensaje;
@@ -88,6 +91,7 @@ abstract final class MensajesRutinaIa {
   static const tardo = 'La IA tardó demasiado. Intenta de nuevo o crea tu rutina a mano.';
   static const generico = 'No se pudo generar la rutina. Intenta de nuevo o crea tu rutina a mano.';
   static const respuestaRara = 'La IA respondió algo que no se pudo leer. Intenta de nuevo.';
+  static const soloPremium = 'La rutina con IA es parte de Premium';
 }
 
 /// Llama a la función generar-rutina (ENT-57). Se puede cambiar en pruebas.
@@ -118,6 +122,12 @@ class ServicioRutinaIaSupabase implements ServicioRutinaIa {
       // La función responde {error: "mensaje en español"} (ver su LEEME).
       final detalles = e.details;
       final mensaje = detalles is Map && detalles['error'] is String ? detalles['error'] as String : null;
+      // ENT-129: en Gratuito la IA arma solo la primera rutina; el servidor responde
+      // 403 con codigo "solo_premium" y la app ofrece "Ver Premium".
+      final soloPremium = e.status == 403 && detalles is Map && detalles['codigo'] == 'solo_premium';
+      if (soloPremium) {
+        throw ErrorRutinaIa(mensaje ?? MensajesRutinaIa.soloPremium, verPremium: true);
+      }
       throw ErrorRutinaIa(mensaje ?? MensajesRutinaIa.generico);
     } on ErrorRutinaIa {
       rethrow;

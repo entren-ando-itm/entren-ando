@@ -1,4 +1,4 @@
-// Edge Function generar-rutina (ENT-57, ENT-100 y ENT-101).
+// Edge Function generar-rutina (ENT-57, ENT-100, ENT-101 y ENT-129).
 //
 // Recibe el perfil, la medición, el equipo y el catálogo filtrado (solo id y
 // nombre oficial), pide a Gemini una semana en JSON, valida que cada
@@ -8,6 +8,8 @@
 // (decisión 5 de la bitácora). Nunca va en la app ni en este código.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
+  bloquearRutinaIa,
+  CODIGO_SOLO_PREMIUM,
   ErrorRutina,
   errorDeGemini,
   ESQUEMA_RESPUESTA,
@@ -91,6 +93,40 @@ Deno.serve(async (req) => {
 
   // solicitud_ia solo la escribe el servidor (RLS, decisión 7): cliente de servicio.
   const servidor = createClient(url, llaveServicio, { auth: { persistSession: false } });
+
+  // 2b. Regla A del PO (ENT-129): en Gratuito la IA arma solo la primera rutina.
+  // Se revisa aquí y no solo en la app, para que nadie la salte llamando directo
+  // a la función. La llave de servicio solo lee el plan y cuenta lo del usuario
+  // del JWT. Si toca bloquear, se responde 403 ANTES de llamar a Gemini.
+  try {
+    const { data: filaUsuario, error: errorUsuario } = await servidor
+      .from('usuario').select('id_plan').eq('id_usuario', usuario.id).maybeSingle();
+    if (errorUsuario || !filaUsuario) throw errorUsuario ?? new Error('usuario sin fila');
+    const { data: filaPlan, error: errorPlan } = await servidor
+      .from('plan').select('max_ciclos_activos').eq('id_plan', filaUsuario.id_plan).maybeSingle();
+    if (errorPlan || !filaPlan) throw errorPlan ?? new Error('plan no encontrado');
+
+    const maxCiclosActivos = filaPlan.max_ciclos_activos as number | null;
+    let ciclosSinBorrar = 0;
+    let rutinasIaCompletadas = 0;
+    if (maxCiclosActivos !== null) { // Premium no necesita contar nada
+      const ciclos = await servidor.from('ciclo_rutina')
+        .select('id_ciclo', { count: 'exact', head: true })
+        .eq('id_usuario', usuario.id).eq('eliminado', false);
+      const rutinas = await servidor.from('solicitud_ia')
+        .select('id_solicitud', { count: 'exact', head: true })
+        .eq('id_usuario', usuario.id).eq('tipo', 'rutina').eq('estado', 'completada');
+      if (ciclos.error || rutinas.error) throw ciclos.error ?? rutinas.error;
+      ciclosSinBorrar = ciclos.count ?? 0;
+      rutinasIaCompletadas = rutinas.count ?? 0;
+    }
+    if (bloquearRutinaIa({ maxCiclosActivos, ciclosSinBorrar, rutinasIaCompletadas })) {
+      return responder(403, { error: MENSAJES.soloPremium, codigo: CODIGO_SOLO_PREMIUM });
+    }
+  } catch (e) {
+    console.error('generar-rutina: no se pudo revisar el plan', e instanceof Error ? e.message : e);
+    return responder(500, { error: 'No se pudo revisar tu plan. Intenta de nuevo.' });
+  }
   const idSolicitud = crypto.randomUUID();
   const { error: errorAlta } = await servidor.from('solicitud_ia').insert({
     id_solicitud: idSolicitud,
