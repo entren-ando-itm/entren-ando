@@ -226,7 +226,10 @@ Deno.serve(async (req) => {
   const cuerpo = await req.json().catch(() => ({}));
 
   // ---- Modo programado (pg_cron, ENT-114)
-  const secreto = Deno.env.get('CRON_SECRETO');
+  // El secreto vive en Vault (cron_secreto_feedback); el mismo que manda pg_cron.
+  // CRON_SECRETO como secreto de la función sigue sirviendo si se quiere poner a mano.
+  const secreto = Deno.env.get('CRON_SECRETO') ??
+    ((await db.rpc('secreto_cron_feedback')).data as string | null) ?? undefined;
   const secretoRecibido = req.headers.get('x-cron-secreto');
   if (secretoRecibido !== null) {
     if (!secreto || secretoRecibido !== secreto) return responder(401, { error: 'Secreto inválido.' });

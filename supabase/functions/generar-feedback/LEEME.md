@@ -38,8 +38,9 @@ usuario falla sigue con los demás. Responde `{periodo, generados, omitidos, fal
 ## Secretos (Edge Functions → Secrets)
 
 * `GEMINI_API_KEY`: la misma de `generar-rutina`.
-* `CRON_SECRETO`: texto largo y aleatorio; el mismo que se guarda en Vault en
-  `supabase/ajustes_ent68.sql`.
+* `CRON_SECRETO` (opcional): si no existe, la función lee el secreto de Vault con
+  `secreto_cron_feedback()` (solo `service_role`). El secreto se genera en Vault
+  (`cron_secreto_feedback`) y nadie tiene que copiarlo.
 
 ## Desplegar y probar
 
