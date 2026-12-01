@@ -61,7 +61,7 @@ Las llaves se escriben **en tu terminal**, nunca en el chat ni en el código.
 
 1. Instala la CLI con `npm i -g supabase` (o con Scoop) e inicia sesión con `supabase login`.
 2. Pon la llave de Gemini como secreto (ENT-28): `supabase secrets set GEMINI_API_KEY=<tu llave> --project-ref <ref>`.
-   * Opcional: `GEMINI_MODELO` para cambiar de modelo. Por defecto usa `gemini-2.5-flash`.
+   * Opcional: `GEMINI_MODELO` para cambiar de modelo. Por defecto usa `gemini-3.5-flash-lite` (el más rápido).
 3. Publica: `supabase functions deploy generar-rutina --project-ref <ref>`.
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` ya los pone Supabase en la
