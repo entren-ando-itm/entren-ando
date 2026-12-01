@@ -47,7 +47,7 @@ import {
   type TipoPeriodo,
 } from './logica.ts';
 
-const MODELO = Deno.env.get('GEMINI_MODELO') ?? 'gemini-2.5-flash';
+const MODELO = Deno.env.get('GEMINI_MODELO') ?? 'gemini-flash-latest';
 const URL_GEMINI = Deno.env.get('GEMINI_URL_BASE') ?? 'https://generativelanguage.googleapis.com';
 const ESPERA_GEMINI_MS = 20_000;
 
