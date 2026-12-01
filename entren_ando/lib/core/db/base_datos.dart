@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../sync/marcas_sync.dart';
 import 'datos_prueba.dart';
 import 'llave_cifrado.dart';
 import 'script_sql.dart';
@@ -94,6 +95,8 @@ class BaseDatos {
         // El catálogo (planes, equipo y ejercicios) se carga siempre,
         // también en la app final.
         await ejecutarScript(bd, 'lib/core/db/catalogo_semilla.sql');
+        // Base nueva: que la sincronización vuelva a bajar todo de la nube.
+        await MarcasSync.borrarTodas();
       },
       onUpgrade: _migrar,
     );

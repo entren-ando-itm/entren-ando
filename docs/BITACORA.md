@@ -238,6 +238,9 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   Qué: `BaseDatos.instancia()` comprueba la conexión con `SELECT 1` (no basta `isOpen`),
   `baseDatosProvider` la revisa al volver a la app y se reabre sola, y la tarea en segundo plano
   (`segundo_plano.dart`, de Ángel) abre su propia conexión con `abrirAparte()` y la cierra al terminar.
+  Además, cuando la base se crea de nuevo se borran las marcas de sincronización
+  (`MarcasSync.borrarTodas()`): antes solo se bajaba lo cambiado después de la marca vieja y la base
+  quedaba incompleta (por ejemplo, un ciclo con solo el jueves).
   Para el siguiente: no compartas la conexión de la app fuera del isolate principal.
 
 * **2026-11-26 · ENT-121 · Pablo · PR #29**
