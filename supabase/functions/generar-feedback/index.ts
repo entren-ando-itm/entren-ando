@@ -47,7 +47,7 @@ import {
   type TipoPeriodo,
 } from './logica.ts';
 
-const MODELO = Deno.env.get('GEMINI_MODELO') ?? 'gemini-flash-latest';
+const MODELO = Deno.env.get('GEMINI_MODELO') ?? 'gemini-3.5-flash-lite';
 const URL_GEMINI = Deno.env.get('GEMINI_URL_BASE') ?? 'https://generativelanguage.googleapis.com';
 /** La app espera 40 s; el modelo Flash nuevo piensa antes de responder. */
 const ESPERA_GEMINI_MS = 35_000;
