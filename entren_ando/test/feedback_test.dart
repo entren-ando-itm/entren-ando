@@ -1,5 +1,6 @@
 import 'package:entren_ando/core/conectividad/conectividad.dart';
 import 'package:entren_ando/core/diseno.dart';
+import 'package:entren_ando/features/ia/feedback/comparacion.dart';
 import 'package:entren_ando/features/ia/feedback/feedback_repositorio.dart';
 import 'package:entren_ando/features/ia/feedback/pantalla_feedback.dart';
 import 'package:flutter/material.dart';
@@ -47,6 +48,32 @@ void main() {
     expect(textoPeriodo(mensual), 'Mensual · octubre de 2026');
   });
 
+  test('calcularComparacion: semana contra la anterior', () {
+    final c = calcularComparacion(
+      semanal: true,
+      hoy: '2026-11-30',
+      sesiones: const [
+        (fecha: '2026-11-24', estado: 'completa'),
+        (fecha: '2026-11-26', estado: 'completa'),
+        (fecha: '2026-11-27', estado: 'parcial'),
+        (fecha: '2026-11-18', estado: 'completa'),
+      ],
+      series: const [
+        (fecha: '2026-11-24', idEjercicio: 1, nombre: 'Press de banca', pesoKg: 62.5, repeticiones: 8),
+        (fecha: '2026-11-17', idEjercicio: 1, nombre: 'Press de banca', pesoKg: 60, repeticiones: 8),
+        (fecha: '2026-11-25', idEjercicio: 2, nombre: 'Dominadas', pesoKg: 0, repeticiones: 10),
+      ],
+      mediciones: const [(fecha: '2026-11-20', pesoKg: 75), (fecha: '2026-11-29', pesoKg: 74.2)],
+    );
+    expect(c.completos, 2);
+    expect(c.completosAntes, 1);
+    expect(c.volumenKg, 500);
+    expect(c.volumenAntesKg, 480);
+    expect(c.subieron.single.nombre, 'Press de banca');
+    expect(c.pesoAntes, 75);
+    expect(c.pesoAhora, 74.2);
+  });
+
   final temas = {'claro': TemaEntrenAndo.claro(), 'oscuro': TemaEntrenAndo.oscuro()};
   for (final entrada in temas.entries) {
     testWidgets('Lista con sin leer, estancamiento y sin red (${entrada.key})', (tester) async {
@@ -57,6 +84,20 @@ void main() {
         overrides: [
           feedbacksProvider.overrideWith((ref) async => const [semanal, mensual]),
           hayRedProvider.overrideWith(() => _SinRed()),
+          comparacionProvider.overrideWith((ref) async => calcularComparacion(
+                semanal: true,
+                hoy: '2026-11-30',
+                sesiones: const [
+                  (fecha: '2026-11-24', estado: 'completa'),
+                  (fecha: '2026-11-26', estado: 'completa'),
+                  (fecha: '2026-11-18', estado: 'completa'),
+                ],
+                series: const [
+                  (fecha: '2026-11-24', idEjercicio: 1, nombre: 'Press de banca', pesoKg: 62.5, repeticiones: 8),
+                  (fecha: '2026-11-17', idEjercicio: 1, nombre: 'Press de banca', pesoKg: 60, repeticiones: 8),
+                ],
+                mediciones: const [(fecha: '2026-11-20', pesoKg: 75), (fecha: '2026-11-29', pesoKg: 74.2)],
+              )),
         ],
         child: MaterialApp(theme: entrada.value, home: const PantallaFeedback()),
       ));
@@ -66,6 +107,8 @@ void main() {
       expect(find.text('Mensual · octubre de 2026'), findsOneWidget);
       expect(find.text('Sin leer'), findsOneWidget);
       expect(find.textContaining('Estancamiento'), findsOneWidget);
+      expect(find.text('TU SEMANA VS LA ANTERIOR'), findsOneWidget);
+      expect(find.text('60 → 62.5 kg'), findsOneWidget);
       // Sin red: el botón se ve desactivado y se avisa qué hacer.
       expect(find.text('Necesita internet. Tus mensajes guardados se pueden leer sin conexión.'), findsOneWidget);
     });

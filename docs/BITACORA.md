@@ -234,6 +234,9 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   periodo ("Semanal · 23 al 29 de noviembre"), "Sin leer" y "Estancamiento"; al tocar uno se abre
   completo en una hoja y se marca `leido = 1`. Funciona sin internet. "Generar feedback ahora"
   (con `BotonConRed`) llama a `generar-feedback` y sincroniza para bajar el mensaje.
+  Arriba de la lista, "Tu semana vs la anterior" (30 días en Gratuito): días completos, volumen,
+  peso corporal y hasta 3 ejercicios que subieron de peso, calculado en el celular
+  (`comparacionProvider`, `calcularComparacion`), igual que lo que recibe la IA (decisión del PO del 30/11).
   Para el siguiente: `feedbacksSinLeerProvider` cuenta los no leídos (para ENT-66). La pantalla no
   está en `docs/pantallas/`; se armó con `Tarjeta`, `Pastilla`, `Aviso` y la hoja inferior. Toca
   `pantalla_perfil.dart` (Axel) para agregar la fila.

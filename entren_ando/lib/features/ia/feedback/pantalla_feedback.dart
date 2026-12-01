@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/conectividad/boton_con_red.dart';
 import '../../../core/diseno.dart';
 import '../../../core/sync/sincronizacion.dart';
+import 'comparacion.dart';
 import 'feedback_repositorio.dart';
 
 /// Perfil → Mensajes de la IA (ENT-69 / ENT-116, ENT-115).
@@ -78,6 +79,8 @@ class _PantallaFeedbackState extends ConsumerState<PantallaFeedback> {
             subtitulo: 'Lo que la IA ve en tus entrenamientos',
           ),
           const SizedBox(height: Medidas.espacio5),
+          // Decisión del PO (30/11): comparación con el periodo anterior, calculada en el celular.
+          const _Comparacion(),
           ...lista.when(
             loading: () => const [Center(child: CircularProgressIndicator())],
             error: (error, _) => [Aviso('No se pudieron leer tus mensajes: $error', icono: Icons.error_outline_rounded)],
@@ -112,7 +115,7 @@ class _PantallaFeedbackState extends ConsumerState<PantallaFeedback> {
           ),
           const SizedBox(height: Medidas.espacio2),
           Text(
-            'Analiza tus entrenamientos hasta hoy. Puedes generar hasta 3 al día.',
+            'Analiza tus entrenamientos, comida y peso hasta hoy. Puedes generar 1 al día si registraste algo nuevo.',
             style: textos.bodySmall,
             textAlign: TextAlign.center,
           ),
@@ -207,6 +210,88 @@ class _HojaMensaje extends StatelessWidget {
         ],
         const SizedBox(height: Medidas.espacio4),
         BotonTexto(texto: 'Cerrar', anchoCompleto: true, alPresionar: () => Navigator.pop(context)),
+      ],
+    );
+  }
+}
+
+/// "Tu mes vs el anterior": días completos, volumen y peso, y quién subió de peso.
+class _Comparacion extends ConsumerWidget {
+  const _Comparacion();
+
+  static String _numero(double n) => n % 1 == 0 ? n.toStringAsFixed(0) : n.toStringAsFixed(1);
+
+  /// "↑ 2 vs antes", "↓ 1.5 vs antes" o "Igual que antes".
+  static String _cambio(double antes, double ahora, {String unidad = ''}) {
+    final diferencia = ahora - antes;
+    if (diferencia.abs() < 0.05) return 'Igual que antes';
+    final flecha = diferencia > 0 ? '↑' : '↓';
+    return '$flecha ${_numero(diferencia.abs())}$unidad vs antes';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = ref.watch(comparacionProvider).value;
+    if (c == null || c.vacia) return const SizedBox.shrink();
+    final textos = Theme.of(context).textTheme;
+    final volumen = NumberFormat.decimalPattern('es_MX').format(c.volumenKg.round());
+    final pesoAntes = c.pesoAntes;
+    final pesoAhora = c.pesoAhora;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        EtiquetaSeccion(c.semanal ? 'Tu semana vs la anterior' : 'Tus 30 días vs los anteriores'),
+        const SizedBox(height: Medidas.espacio3),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TarjetaDato(
+                valor: '${c.completos}',
+                etiqueta: 'Días completos\n${_cambio(c.completosAntes.toDouble(), c.completos.toDouble())}',
+              ),
+            ),
+            const SizedBox(width: Medidas.espacio3),
+            Expanded(
+              child: TarjetaDato(
+                valor: volumen,
+                unidad: 'kg',
+                etiqueta: 'Volumen\n${_cambio(c.volumenAntesKg, c.volumenKg, unidad: ' kg')}',
+              ),
+            ),
+          ],
+        ),
+        if (pesoAntes != null && pesoAhora != null) ...[
+          const SizedBox(height: Medidas.espacio3),
+          TarjetaDato(
+            valor: _numero(pesoAhora),
+            unidad: 'kg',
+            etiqueta: 'Peso corporal · ${_cambio(pesoAntes, pesoAhora, unidad: ' kg')}',
+          ),
+        ],
+        if (c.subieron.isNotEmpty) ...[
+          const SizedBox(height: Medidas.espacio4),
+          const EtiquetaSeccion('Subieron de peso'),
+          const SizedBox(height: Medidas.espacio2),
+          for (final e in c.subieron) ...[
+            Tarjeta(
+              child: Row(
+                children: [
+                  Expanded(child: Text(e.nombre, style: textos.titleMedium, overflow: TextOverflow.ellipsis)),
+                  Text(
+                    '${_numero(e.antes)} → ${_numero(e.ahora)} kg',
+                    style: textos.bodyMedium?.copyWith(fontFeatures: TipografiaEntrenAndo.numerosTabulares),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: Medidas.espacio2),
+          ],
+        ],
+        const SizedBox(height: Medidas.espacio5),
+        const EtiquetaSeccion('Mensajes'),
+        const SizedBox(height: Medidas.espacio3),
       ],
     );
   }
