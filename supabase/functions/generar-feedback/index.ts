@@ -49,7 +49,8 @@ import {
 
 const MODELO = Deno.env.get('GEMINI_MODELO') ?? 'gemini-flash-latest';
 const URL_GEMINI = Deno.env.get('GEMINI_URL_BASE') ?? 'https://generativelanguage.googleapis.com';
-const ESPERA_GEMINI_MS = 20_000;
+/** La app espera 40 s; el modelo Flash nuevo piensa antes de responder. */
+const ESPERA_GEMINI_MS = 35_000;
 
 const CABECERAS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -70,7 +71,13 @@ async function redactarConGemini(prompt: string): Promise<string> {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: ESQUEMA_RESPUESTA, temperature: 0.6 },
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: ESQUEMA_RESPUESTA,
+          temperature: 0.6,
+          // Un resumen corto no necesita razonar mucho: menos espera y menos cuota.
+          thinkingConfig: { thinkingLevel: 'low' },
+        },
       }),
       signal: AbortSignal.timeout(ESPERA_GEMINI_MS),
     });
