@@ -236,9 +236,63 @@ export const bloquearInmediato = (inmediatosHoy: number, esDemo = false) =>
 /** Esquema de salida para Gemini (responseSchema). */
 export const ESQUEMA_RESPUESTA = {
   type: 'OBJECT',
-  properties: { mensaje: { type: 'STRING' } },
-  required: ['mensaje'],
+  properties: {
+    titular: { type: 'STRING' },
+    logros: { type: 'ARRAY', items: { type: 'STRING' } },
+    sugerencias: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          tipo: { type: 'STRING', enum: ['entrenamiento', 'comida', 'constancia'] },
+          texto: { type: 'STRING' },
+        },
+        required: ['tipo', 'texto'],
+      },
+    },
+  },
+  required: ['titular', 'logros', 'sugerencias'],
 };
+
+/**
+ * Formato del mensaje guardado (decisión del PO del 30/11): texto plano que la app
+ * sabe dibujar, para no cambiar el esquema de feedback_ia.
+ *
+ *   Titular de una línea
+ *   ## Lo que hiciste bien
+ *   - logro
+ *   ## Para la próxima
+ *   - [entrenamiento] sugerencia
+ */
+export const SECCION_LOGROS = '## Lo que hiciste bien';
+export const SECCION_SUGERENCIAS = '## Para la próxima';
+const TIPOS_SUGERENCIA = ['entrenamiento', 'comida', 'constancia'];
+
+const limpiarLinea = (t: unknown) =>
+  typeof t === 'string' ? t.replace(/\s+/g, ' ').replace(/^[-#\s]+/, '').trim().slice(0, 220) : '';
+
+/** Arma el texto guardado a partir de la respuesta estructurada de Gemini. */
+export function armarMensaje(dato: unknown): string {
+  const d = dato as { titular?: unknown; logros?: unknown; sugerencias?: unknown; mensaje?: unknown } | null;
+  // Respuesta vieja de un solo párrafo: se guarda tal cual.
+  if (d && typeof d.mensaje === 'string' && d.titular === undefined) return d.mensaje.trim();
+  const titular = limpiarLinea(d?.titular);
+  if (!titular) throw new ErrorFeedback(502, MENSAJES.respuestaRara);
+  const logros = (Array.isArray(d?.logros) ? d!.logros : []).map(limpiarLinea).filter(Boolean).slice(0, 2);
+  const sugerencias = (Array.isArray(d?.sugerencias) ? d!.sugerencias : [])
+    .map((x) => {
+      const s = x as { tipo?: unknown; texto?: unknown };
+      const tipo = TIPOS_SUGERENCIA.includes(String(s?.tipo)) ? String(s.tipo) : 'entrenamiento';
+      const texto = limpiarLinea(s?.texto);
+      return texto ? `- [${tipo}] ${texto}` : '';
+    })
+    .filter(Boolean)
+    .slice(0, 3);
+  const lineas = [titular];
+  if (logros.length > 0) lineas.push(SECCION_LOGROS, ...logros.map((l) => `- ${l}`));
+  if (sugerencias.length > 0) lineas.push(SECCION_SUGERENCIAS, ...sugerencias);
+  return lineas.join('\n');
+}
 
 /** Ejercicios que se mandan como máximo (los de más volumen), para ahorrar tokens. */
 const MAX_EJERCICIOS_PROMPT = 12;
@@ -267,24 +321,23 @@ export function construirPrompt(d: DatosFeedback): string {
     ...lineasExtra(d),
     `- Notas de lesiones: ${d.notas_lesiones?.trim() ? recortar(d.notas_lesiones.trim()) : 'ninguna'}.`,
     '',
-    'INSTRUCCIONES:',
-    '1. Escribe en español de México, hablándole de tú, en máximo 5 oraciones (100 palabras). Sin emojis ni listas.',
-    '2. Empieza reconociendo algo concreto que hizo bien, usando los datos.',
-    '3. Si hay ejercicios estancados, menciona máximo 2 por su nombre y sugiere, sin obligar, subir un poco el peso o las repeticiones.',
-    '4. Si los días completos son menos que los planeados, anímalo a ser constante sin regañarlo.',
-    '5. Si hay notas de lesiones o un comentario de dolor, recomienda consultar a un profesional de la salud. No des diagnósticos, tratamientos ni consejos médicos.',
-    '6. Usa SOLO los datos de arriba. No inventes ejercicios, pesos ni fechas.',
-    '7. Si no hubo ningún entrenamiento en el periodo, dilo con amabilidad y anímalo a retomar; no hables de progreso.',
-    '8. Usa la comparación con el periodo anterior para decir qué mejoró o bajó, con sus números.',
-    '9. Solo habla de un patrón de días si aparece en "Patrones" (pasó 3 o más semanas). Un caso aislado no es un patrón: no lo menciones.',
-    '10. Comida y peso: da máximo 1 tip práctico y concreto de alimentación como sugerencia (por ejemplo, un alimento para sumar proteína), comparando con lo estimado para su objetivo. Nunca des dietas, cantidades estrictas ni consejos médicos. Si registró comida menos de 3 días, solo invítalo a registrar sus comidas.',
+    'INSTRUCCIONES (habla como su entrenador, en español de México, de tú, cálido y directo; sin emojis, sin "Hola", sin "notamos" ni "te invitamos"):',
+    '1. titular: UNA oración de máximo 20 palabras con lo más importante del periodo y un número real (por ejemplo, la comparación con el periodo anterior).',
+    '2. logros: 1 o 2 frases cortas (máximo 20 palabras cada una) con algo concreto que hizo bien. Si no hubo entrenamientos, una frase amable para retomar.',
+    '3. sugerencias: de 1 a 3, cada una de máximo 25 palabras, accionable para el siguiente periodo, con su tipo (entrenamiento, comida o constancia).',
+    '4. Si hay ejercicios estancados, una sugerencia de entrenamiento para subir un poco el peso o las repeticiones de máximo 2 de ellos, por su nombre.',
+    '5. Volumen: si es 0 kg (ejercicios sin peso) no lo menciones ni digas por qué; habla de días o repeticiones.',
+    '6. Solo habla de un patrón de días si aparece en "Patrones". Un caso aislado no es un patrón.',
+    '7. Comida y peso: máximo 1 sugerencia de comida, práctica y concreta (por ejemplo, un alimento para sumar proteína), comparando con lo estimado para su objetivo. Nunca des dietas, cantidades estrictas ni consejos médicos. Si registró comida menos de 3 días, la sugerencia de comida es registrar sus comidas.',
+    '8. Si hay notas de lesiones o un comentario de dolor, una sugerencia de consultar a un profesional de la salud. Sin diagnósticos ni tratamientos.',
+    '9. Usa SOLO los datos de arriba. No inventes ejercicios, pesos, fechas ni causas.',
     '',
-    'Responde solo con JSON: {"mensaje": "..."}',
+    'Responde solo con JSON: {"titular": "...", "logros": ["..."], "sugerencias": [{"tipo": "entrenamiento", "texto": "..."}]}',
   ].join('\n');
 }
 
 /** Largo máximo del mensaje que se guarda (por si la IA no respeta las 80 palabras). */
-export const MAX_MENSAJE = 700;
+export const MAX_MENSAJE = 1200;
 
 /** Saca el mensaje de la respuesta de Gemini, aunque venga con ``` o texto alrededor. */
 export function leerMensaje(texto: string): string {
@@ -301,11 +354,9 @@ export function leerMensaje(texto: string): string {
       dato = null;
     }
   }
-  const mensaje = (dato as { mensaje?: unknown } | null)?.mensaje;
-  if (typeof mensaje !== 'string' || mensaje.trim().length === 0) {
-    throw new ErrorFeedback(502, MENSAJES.respuestaRara);
-  }
-  const m = mensaje.trim();
+  if (!dato || typeof dato !== 'object') throw new ErrorFeedback(502, MENSAJES.respuestaRara);
+  const m = armarMensaje(dato);
+  if (!m) throw new ErrorFeedback(502, MENSAJES.respuestaRara);
   return m.length > MAX_MENSAJE ? `${m.slice(0, MAX_MENSAJE - 1)}…` : m;
 }
 
@@ -378,7 +429,12 @@ const NOMBRES_DIA = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', '
  * de las últimas 4 semanas que terminan en [fin]. Una o dos veces puede ser una mala racha,
  * así que no cuenta (decisión del PO del 30/11).
  */
-export function detectarPatrones(sesiones: SesionDato[], diasEntreno: number[] | undefined, fin: string): string[] {
+export function detectarPatrones(
+  sesiones: SesionDato[],
+  diasEntreno: number[] | undefined,
+  fin: string,
+  desde?: string,
+): string[] {
   if (!diasEntreno || diasEntreno.length === 0) return [];
   const estado = new Map<string, EstadoSesion>();
   for (const s of sesiones) {
@@ -392,10 +448,13 @@ export function detectarPatrones(sesiones: SesionDato[], diasEntreno: number[] |
     for (let i = 0; i < 28; i++) {
       const fecha = sumarDias(fin, -i);
       if (diaSemanaDe(fecha) !== dia) continue;
+      // Solo desde que empezó a usar la app (inicio del ciclo y primera sesión): las semanas
+      // de antes no son "sin registro", es que todavía no la usaba.
+      if (desde && fecha < desde) continue;
       semanas++;
       if (estado.get(fecha) !== 'completa') malas++;
     }
-    if (semanas >= 4 && malas >= 3) {
+    if (semanas >= 3 && malas >= 3) {
       patrones.push(`El ${NOMBRES_DIA[dia]} quedó parcial o sin registro ${malas} de las últimas ${semanas} semanas`);
     }
   }
@@ -500,9 +559,12 @@ export function lineasExtra(d: DatosFeedback): string[] {
   const l: string[] = [];
   const c = d.comparacion;
   if (c) {
+    const volumen = c.volumen_kg[0] > 0 || c.volumen_kg[1] > 0
+      ? `; volumen ${c.volumen_kg[0]} → ${c.volumen_kg[1]} kg`
+      : ''; // 0 kg = ejercicios sin peso: no se menciona (decisión del PO del 30/11)
     l.push(
       `- Comparado con el periodo anterior: días completos ${c.completos[0]} → ${c.completos[1]}; ` +
-        `parciales ${c.parciales[0]} → ${c.parciales[1]}; volumen ${c.volumen_kg[0]} → ${c.volumen_kg[1]} kg.`,
+        `parciales ${c.parciales[0]} → ${c.parciales[1]}${volumen}.`,
     );
     if (c.subieron.length > 0) {
       l.push(`- Subió de peso máximo en: ${c.subieron.map((s) => `${s.nombre} (${s.antes} → ${s.ahora} kg)`).join(', ')}.`);

@@ -2,6 +2,7 @@
 //   deno test supabase/functions/generar-feedback
 import { assert, assertEquals, assertThrows } from 'jsr:@std/assert@1';
 import {
+  armarMensaje,
   bloquearInmediato,
   calcularPeriodo,
   cambioDePeso,
@@ -116,7 +117,7 @@ Deno.test('sinEntrenos: solo si no hubo sesiones completas/parciales ni series',
 Deno.test('construirPrompt: lleva los datos y las reglas, sin datos personales', () => {
   const p = construirPrompt(datos());
   for (const texto of ['resumen semanal', 'Días completos: 2', 'Press de banca: 600 kg', 'estancados (mismo peso máximo 3 semanas seguidas): Press de banca',
-    'Molestia en el hombro', 'profesional de la salud', 'Usa SOLO los datos', '{"mensaje": "..."}']) {
+    'Molestia en el hombro', 'profesional de la salud', 'Usa SOLO los datos', '"titular"']) {
     assert(p.includes(texto), `falta: ${texto}`);
   }
   const vacio = construirPrompt(datos({ ejercicios: [], estancados: [], comentarios: [], notas_lesiones: null }));
@@ -204,4 +205,36 @@ Deno.test('construirPrompt: lleva comparación, patrones, comida y la regla de n
     'de 120 a 165 g de proteína', 'Un caso aislado no es un patrón', 'Nunca des dietas']) {
     assert(p.includes(texto), `falta: ${texto}`);
   }
+});
+
+Deno.test('armarMensaje: titular, logros y sugerencias con su tipo', () => {
+  const m = armarMensaje({
+    titular: 'Vas arrancando: 2 entrenamientos contra 0 la semana pasada.',
+    logros: ['Registraste 2 días.'],
+    sugerencias: [{ tipo: 'comida', texto: 'Registra tus comidas 3 días.' }, { tipo: 'otro', texto: 'Termina 1 día completo.' }],
+  });
+  assertEquals(m, [
+    'Vas arrancando: 2 entrenamientos contra 0 la semana pasada.',
+    '## Lo que hiciste bien',
+    '- Registraste 2 días.',
+    '## Para la próxima',
+    '- [comida] Registra tus comidas 3 días.',
+    '- [entrenamiento] Termina 1 día completo.',
+  ].join('\n'));
+  assertThrows(() => armarMensaje({ titular: '', logros: [], sugerencias: [] }), ErrorFeedback);
+});
+
+Deno.test('leerMensaje: lee la respuesta nueva', () => {
+  assertEquals(leerMensaje('{"titular":"Buena semana.","logros":[],"sugerencias":[]}'), 'Buena semana.');
+});
+
+Deno.test('lineasExtra: con volumen 0 kg no lo menciona', () => {
+  const l = construirPrompt(datos({ comparacion: { completos: [0, 0], parciales: [0, 2], volumen_kg: [0, 0], subieron: [] } }));
+  assert(!l.includes('volumen 0 → 0 kg'));
+  assert(l.includes('parciales 0 → 2.'));
+});
+
+Deno.test('detectarPatrones: no cuenta semanas de antes de empezar a usar la app', () => {
+  // Empezó el 26 de noviembre: solo hay 1 jueves desde entonces, no hay patrón.
+  assertEquals(detectarPatrones([], [4], '2026-11-29', '2026-11-26'), []);
 });

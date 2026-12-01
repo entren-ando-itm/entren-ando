@@ -151,7 +151,7 @@ async function juntarDatos(db: SupabaseClient, idUsuario: string, periodo: Perio
   for (const s of series) s.nombre_oficial = nombres.get(s.id_ejercicio) ?? s.nombre_oficial;
 
   // Días con entrenamiento del ciclo activo, para no contar los descansos como grises.
-  const { data: ciclo } = await db.from('ciclo_rutina').select('id_ciclo')
+  const { data: ciclo } = await db.from('ciclo_rutina').select('id_ciclo, fecha_inicio')
     .eq('id_usuario', idUsuario).eq('estado', 'activo').eq('eliminado', false).limit(1).maybeSingle();
   let diasEntreno: number[] | undefined;
   if (ciclo) {
@@ -201,7 +201,7 @@ async function juntarDatos(db: SupabaseClient, idUsuario: string, periodo: Perio
     comentarios: listaSesiones.map((s) => s.comentario ?? '').filter((c) => c.trim().length > 0),
     notas_lesiones: perfil?.notas_lesiones ?? null,
     comparacion: compararPeriodos(dias, diasAnterior, delPeriodo, delAnterior),
-    patrones: detectarPatrones(todasSesiones, diasEntreno, periodo.fin),
+    patrones: detectarPatrones(todasSesiones, diasEntreno, periodo.fin, await inicioDeUso(db, idUsuario, ciclo?.fecha_inicio)),
     comidas: resumirComidas(comidas),
     necesidades: estimarNecesidades({
       peso_kg: ultima?.peso_kg,
@@ -214,6 +214,14 @@ async function juntarDatos(db: SupabaseClient, idUsuario: string, periodo: Perio
     peso: cambioDePeso(mediciones, anterior.inicio),
     objetivo: perfil?.objetivo ?? null,
   };
+}
+
+/** Desde cuándo usa la app: lo más reciente entre el inicio del ciclo y su primera sesión. */
+async function inicioDeUso(db: SupabaseClient, idUsuario: string, inicioCiclo?: string | null): Promise<string | undefined> {
+  const { data: primera } = await db.from('sesion_entrenamiento').select('fecha')
+    .eq('id_usuario', idUsuario).eq('eliminado', false).order('fecha', { ascending: true }).limit(1).maybeSingle();
+  const fechas = [inicioCiclo, primera?.fecha].filter((f): f is string => !!f).sort();
+  return fechas.length > 0 ? fechas[fechas.length - 1] : undefined;
 }
 
 /** Genera y guarda el feedback de un usuario. Devuelve la fila guardada. */
