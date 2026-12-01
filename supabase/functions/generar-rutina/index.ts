@@ -20,7 +20,7 @@ import {
 } from './logica.ts';
 
 /** Modelo Flash de Gemini. Se puede cambiar con el secreto GEMINI_MODELO sin tocar código. */
-const MODELO = Deno.env.get('GEMINI_MODELO') ?? 'gemini-2.5-flash';
+const MODELO = Deno.env.get('GEMINI_MODELO') ?? 'gemini-flash-latest';
 
 /** Dirección de la API de Gemini (se cambia solo para probar con un servidor falso). */
 const URL_GEMINI = Deno.env.get('GEMINI_URL_BASE') ?? 'https://generativelanguage.googleapis.com';
