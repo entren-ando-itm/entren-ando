@@ -14,6 +14,25 @@ recibe en la siguiente sincronización (`bajarCambios` compara `actualizado_en`)
    la llamada en `solicitud_ia` (tipo `feedback`).
 5. Guarda en `feedback_ia`; `detecto_estancamiento` sale del código.
 
+## Qué analiza (decisión del PO del 30/11)
+
+El código calcula y Gemini solo redacta con eso:
+
+* **Comparación con el periodo anterior** del mismo largo: días completos y parciales,
+  volumen y ejercicios que subieron de peso máximo.
+* **Patrones** solo con evidencia: un día de la rutina parcial o sin registro en 3 o más
+  de las últimas 4 semanas. Uno o dos casos son mala racha y no se mencionan.
+* **Comida** (promedio diario de calorías y macros de los días registrados) contra un
+  **estimado aproximado** para su objetivo (Mifflin-St Jeor por días de entrenamiento y
+  1.6–2.2 g de proteína por kg). Máximo un tip como sugerencia; nada de dietas ni consejos médicos.
+* **Peso corporal**: primera y última medición desde el periodo anterior.
+
+## Límite
+
+1 al día (3 para `demo@entrenando.test`, por la presentación). Solo cuentan las que salieron
+bien. Si no hay sesiones, series, comidas ni mediciones nuevas desde el último mensaje,
+responde 409 `sin_novedades` sin llamar a Gemini.
+
 ## Modos
 
 | Modo | Quién llama | Cuerpo | Periodo |

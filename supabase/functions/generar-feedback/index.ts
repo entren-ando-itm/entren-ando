@@ -2,7 +2,7 @@
 //
 // Dos modos:
 // 1. Usuario (demo, ENT-115): la app llama con el JWT y {"ahora": true}. Genera
-//    el feedback "hasta hoy" según su plan. Máximo 3 al día (MAX_INMEDIATOS_DIA).
+//    el feedback "hasta hoy" según su plan. 1 al día, 3 para el demo (MAX_INMEDIATOS_DIA).
 // 2. Programado (ENT-114): pg_cron llama con la cabecera x-cron-secreto y
 //    {"tipo": "semanal" | "mensual"}. Recorre a los usuarios cuyo plan tiene esa
 //    frecuencia y genera el feedback del periodo anterior cerrado.
@@ -17,7 +17,16 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
   bloquearInmediato,
   calcularPeriodo,
+  cambioDePeso,
+  type ComidaDato,
+  compararPeriodos,
   contarDias,
+  CORREO_DEMO,
+  detectarPatrones,
+  edadEn,
+  estimarNecesidades,
+  periodoAnterior,
+  resumirComidas,
   type DatosFeedback,
   detectarEstancamiento,
   ErrorFeedback,
@@ -90,19 +99,21 @@ async function redactarConGemini(prompt: string): Promise<string> {
 
 /** Junta de la base lo que necesita logica.ts para un usuario y un periodo. */
 async function juntarDatos(db: SupabaseClient, idUsuario: string, periodo: Periodo): Promise<DatosFeedback> {
+  const anterior = periodoAnterior(periodo);
   const { data: perfil } = await db.from('perfil_entrenamiento')
-    .select('dias_por_semana, notas_lesiones')
+    .select('dias_por_semana, notas_lesiones, objetivo')
     .eq('id_usuario', idUsuario).eq('eliminado', false).maybeSingle();
 
   const { data: sesiones, error: errorSesiones } = await db.from('sesion_entrenamiento')
     .select('fecha, estado, comentario')
     .eq('id_usuario', idUsuario).eq('eliminado', false)
-    .gte('fecha', periodo.inicio).lte('fecha', periodo.fin);
+    // Desde el periodo anterior (para comparar) y al menos 4 semanas (para los patrones).
+    .gte('fecha', [anterior.inicio, sumarDias(periodo.fin, -27)].sort()[0]).lte('fecha', periodo.fin);
   if (errorSesiones) throw errorSesiones;
 
   // Para el estancamiento hacen falta 3 semanas, aunque el periodo sea de una.
   const desdeEstancamiento = sumarDias(lunesDe(periodo.fin), -14);
-  const desde = desdeEstancamiento < periodo.inicio ? desdeEstancamiento : periodo.inicio;
+  const desde = [desdeEstancamiento, anterior.inicio].sort()[0];
   const { data: filas, error: errorSeries } = await db.from('serie')
     .select('peso_kg, repeticiones, registro_ejercicio!inner(id_ejercicio, eliminado, ' +
       'ejercicio(nombre_oficial), sesion_entrenamiento!inner(fecha, id_usuario, eliminado))')
@@ -143,16 +154,58 @@ async function juntarDatos(db: SupabaseClient, idUsuario: string, periodo: Perio
   }
 
   const delPeriodo = series.filter((s) => s.fecha >= periodo.inicio);
-  const listaSesiones = (sesiones ?? []) as SesionDato[];
+  const delAnterior = series.filter((s) => s.fecha >= anterior.inicio && s.fecha <= anterior.fin);
+  const todasSesiones = (sesiones ?? []) as SesionDato[];
+  const listaSesiones = todasSesiones.filter((s) => s.fecha >= periodo.inicio);
+  const dias = contarDias(periodo, listaSesiones, diasEntreno);
+  const diasAnterior = contarDias(anterior, todasSesiones, diasEntreno);
+
+  // Comida del periodo (fecha_hora en UTC → día de Ciudad de México).
+  const { data: filasComida } = await db.from('registro_comida')
+    .select('fecha_hora, calorias, proteinas_g, carbohidratos_g, grasas_g')
+    .eq('id_usuario', idUsuario).eq('eliminado', false)
+    .gte('fecha_hora', `${periodo.inicio}T06:00:00Z`).lt('fecha_hora', `${sumarDias(periodo.fin, 1)}T06:00:00Z`);
+  // deno-lint-ignore no-explicit-any
+  const comidas: ComidaDato[] = (filasComida ?? []).map((c: any) => ({
+    fecha: fechaCdmx(new Date(c.fecha_hora)),
+    calorias: Number(c.calorias ?? 0),
+    proteinas_g: Number(c.proteinas_g ?? 0),
+    carbohidratos_g: Number(c.carbohidratos_g ?? 0),
+    grasas_g: Number(c.grasas_g ?? 0),
+  }));
+
+  // Peso: mediciones desde el periodo anterior; la más reciente sirve para estimar.
+  const { data: filasMedicion } = await db.from('medicion_biometrica')
+    .select('fecha, peso_kg, estatura_cm').eq('id_usuario', idUsuario).eq('eliminado', false)
+    .order('fecha', { ascending: false }).limit(60);
+  const mediciones = ((filasMedicion ?? []) as { fecha: string; peso_kg: number; estatura_cm: number }[])
+    .map((m) => ({ fecha: m.fecha, peso_kg: Number(m.peso_kg), estatura_cm: Number(m.estatura_cm) }));
+  const ultima = mediciones[0];
+  const { data: filaUsuario } = await db.from('usuario').select('sexo, fecha_nacimiento')
+    .eq('id_usuario', idUsuario).maybeSingle();
+  const diasPorSemana = perfil?.dias_por_semana ?? 3;
 
   return {
     periodo,
-    dias_por_semana: perfil?.dias_por_semana ?? 3,
-    dias: contarDias(periodo, listaSesiones, diasEntreno),
+    dias_por_semana: diasPorSemana,
+    dias,
     ejercicios: resumirEjercicios(delPeriodo),
     estancados: detectarEstancamiento(series, periodo.fin),
     comentarios: listaSesiones.map((s) => s.comentario ?? '').filter((c) => c.trim().length > 0),
     notas_lesiones: perfil?.notas_lesiones ?? null,
+    comparacion: compararPeriodos(dias, diasAnterior, delPeriodo, delAnterior),
+    patrones: detectarPatrones(todasSesiones, diasEntreno, periodo.fin),
+    comidas: resumirComidas(comidas),
+    necesidades: estimarNecesidades({
+      peso_kg: ultima?.peso_kg,
+      estatura_cm: ultima?.estatura_cm,
+      edad: edadEn(filaUsuario?.fecha_nacimiento, fechaCdmx(new Date())),
+      sexo: filaUsuario?.sexo,
+      dias_por_semana: diasPorSemana,
+      objetivo: perfil?.objetivo,
+    }),
+    peso: cambioDePeso(mediciones, anterior.inicio),
+    objetivo: perfil?.objetivo ?? null,
   };
 }
 
@@ -164,7 +217,7 @@ async function generarParaUsuario(db: SupabaseClient, idUsuario: string, periodo
 
   if (sinEntrenos(datos)) {
     mensaje = MENSAJE_SIN_ENTRENOS[periodo.tipo]; // sin Gemini: no gasta cuota ni inventa
-    // Se registra igual, para que el límite de 3 al día también cuente estos.
+    // Se registra igual, para que el límite del día también cuente estos.
     idSolicitud = crypto.randomUUID();
     const { error } = await db.from('solicitud_ia')
       .insert({ id_solicitud: idSolicitud, id_usuario: idUsuario, tipo: 'feedback', estado: 'completada' });
@@ -199,6 +252,19 @@ async function generarParaUsuario(db: SupabaseClient, idUsuario: string, periodo
   const { error } = await db.from('feedback_ia').insert(fila);
   if (error) throw error;
   return { ...fila, estancados: datos.estancados, uso_gemini: !sinEntrenos(datos) };
+}
+
+/** true si hay sesiones, comidas o mediciones creadas o cambiadas después de [desde]. */
+async function hayNovedades(db: SupabaseClient, idUsuario: string, desde: string): Promise<boolean> {
+  for (const tabla of ['sesion_entrenamiento', 'registro_comida', 'medicion_biometrica']) {
+    const { count } = await db.from(tabla).select('*', { count: 'exact', head: true })
+      .eq('id_usuario', idUsuario).gt('actualizado_en', desde);
+    if ((count ?? 0) > 0) return true;
+  }
+  // Una serie nueva cambia la sesión del día; por si acaso se revisan también las series.
+  const { count } = await db.from('serie').select('id_serie, registro_ejercicio!inner(sesion_entrenamiento!inner(id_usuario))', { count: 'exact', head: true })
+    .eq('registro_ejercicio.sesion_entrenamiento.id_usuario', idUsuario).gt('actualizado_en', desde);
+  return (count ?? 0) > 0;
 }
 
 /** Modo programado: todos los usuarios con esa frecuencia, sin repetir periodos. */
@@ -265,11 +331,20 @@ Deno.serve(async (req) => {
   if (cuerpo?.ahora !== true) return responder(400, { error: 'Manda {"ahora": true} para generar tu feedback.' });
 
   try {
-    // Límite de 3 al día (desde la medianoche de Ciudad de México = 06:00 UTC).
+    // Límite por día (desde la medianoche de Ciudad de México = 06:00 UTC): 1, o 3 para el
+    // demo. Solo cuentan las que salieron bien; un fallo de Gemini no gasta el del día.
     const inicioHoy = `${fechaCdmx(new Date())}T06:00:00Z`;
     const { count } = await db.from('solicitud_ia').select('id_solicitud', { count: 'exact', head: true })
-      .eq('id_usuario', usuario.id).eq('tipo', 'feedback').gte('fecha_hora', inicioHoy);
-    if (bloquearInmediato(count ?? 0)) return responder(429, { error: MENSAJES.limiteHoy, codigo: 'limite_hoy' });
+      .eq('id_usuario', usuario.id).eq('tipo', 'feedback').eq('estado', 'completada').gte('fecha_hora', inicioHoy);
+    const esDemo = usuario.email?.toLowerCase() === CORREO_DEMO;
+    if (bloquearInmediato(count ?? 0, esDemo)) return responder(429, { error: MENSAJES.limiteHoy, codigo: 'limite_hoy' });
+
+    // Solo si hay algo nuevo desde el último mensaje (si no, diría lo mismo).
+    const { data: ultimo } = await db.from('feedback_ia').select('generado_en')
+      .eq('id_usuario', usuario.id).eq('eliminado', false).order('generado_en', { ascending: false }).limit(1).maybeSingle();
+    if (ultimo && !esDemo && !(await hayNovedades(db, usuario.id, ultimo.generado_en))) {
+      return responder(409, { error: MENSAJES.sinNovedades, codigo: 'sin_novedades' });
+    }
 
     const { data: filaUsuario } = await db.from('usuario').select('id_plan').eq('id_usuario', usuario.id).maybeSingle();
     if (!filaUsuario) return responder(400, { error: 'Sincroniza tu cuenta antes de generar tu feedback.' });

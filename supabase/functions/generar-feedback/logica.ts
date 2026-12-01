@@ -4,7 +4,7 @@
 // Decisiones del PO (29 de noviembre):
 // - El estancamiento lo calcula este código, no Gemini (Gemini solo redacta).
 // - En la generación inmediata (demo) se analiza "hasta hoy" según el plan.
-// - Máximo 3 generaciones inmediatas al día por usuario.
+// - 1 generación inmediata al día por usuario (3 para el demo), solo con datos nuevos (30/11).
 
 export type TipoPeriodo = 'semanal' | 'mensual';
 export type EstadoSesion = 'completa' | 'parcial' | 'descanso';
@@ -58,6 +58,14 @@ export interface DatosFeedback {
   estancados: string[]; // nombres oficiales
   comentarios: string[];
   notas_lesiones?: string | null;
+  /** Lo mismo del periodo anterior, ya comparado por el código (ENT-68, decisión del PO del 30/11). */
+  comparacion?: Comparacion | null;
+  /** Días de la rutina que salieron parciales o sin registro 3 o más de las últimas 4 semanas. */
+  patrones?: string[];
+  comidas?: ResumenComidas | null;
+  necesidades?: Necesidades | null;
+  peso?: CambioPeso | null;
+  objetivo?: string | null;
 }
 
 export class ErrorFeedback extends Error {
@@ -68,16 +76,23 @@ export class ErrorFeedback extends Error {
 
 export const MENSAJES = {
   sinSesion: 'Inicia sesión para generar tu feedback.',
-  limiteHoy: 'Ya generaste 3 feedbacks hoy. Intenta mañana.',
+  limiteHoy: 'Ya generaste tu feedback de hoy. Vuelve mañana o espera el de tu plan.',
   cuota: 'Se acabó la cuota gratuita de la IA por ahora. Intenta más tarde.',
   sinRespuesta: 'La IA no respondió a tiempo. Intenta de nuevo.',
   respuestaRara: 'La IA respondió algo que no se pudo leer. Intenta de nuevo.',
   noConfigurada: 'La IA no está configurada en el servidor. Avísale al equipo.',
   ocupada: 'La IA está saturada en este momento. Intenta de nuevo en unos minutos.',
+  sinNovedades: 'Todavía no hay entrenamientos, comidas ni mediciones nuevos desde tu último mensaje. ' +
+    'Registra algo y vuelve a intentarlo.',
 } as const;
 
-/** Máximo de generaciones inmediatas (modo demo) por usuario al día. */
-export const MAX_INMEDIATOS_DIA = 3;
+/**
+ * Generaciones inmediatas por día (decisión del PO del 30/11): 1 para todos, 3 para el
+ * usuario demo de la presentación. Solo cuentan las que salieron bien.
+ */
+export const MAX_INMEDIATOS_DIA = 1;
+export const MAX_INMEDIATOS_DEMO = 3;
+export const CORREO_DEMO = 'demo@entrenando.test';
 
 /** Mensaje fijo cuando no hubo entrenamientos: no se gasta Gemini y no se inventa nada. */
 export const MENSAJE_SIN_ENTRENOS = {
@@ -213,7 +228,8 @@ export const sinEntrenos = (d: DatosFeedback) =>
   d.dias.verde + d.dias.naranja === 0 && d.ejercicios.length === 0;
 
 /** true si ya se usaron las generaciones inmediatas de hoy. */
-export const bloquearInmediato = (inmediatosHoy: number) => inmediatosHoy >= MAX_INMEDIATOS_DIA;
+export const bloquearInmediato = (inmediatosHoy: number, esDemo = false) =>
+  inmediatosHoy >= (esDemo ? MAX_INMEDIATOS_DEMO : MAX_INMEDIATOS_DIA);
 
 // ---------------------------------------------------------------- Gemini
 
@@ -248,16 +264,20 @@ export function construirPrompt(d: DatosFeedback): string {
     ...(ejercicios.length > 0 ? ejercicios : ['  ninguno']),
     `- Ejercicios estancados (mismo peso máximo 3 semanas seguidas): ${d.estancados.join(', ') || 'ninguno'}.`,
     `- Comentarios del deportista: ${comentarios.join(' | ') || 'ninguno'}.`,
+    ...lineasExtra(d),
     `- Notas de lesiones: ${d.notas_lesiones?.trim() ? recortar(d.notas_lesiones.trim()) : 'ninguna'}.`,
     '',
     'INSTRUCCIONES:',
-    '1. Escribe en español de México, hablándole de tú, en máximo 4 oraciones (80 palabras). Sin emojis ni listas.',
+    '1. Escribe en español de México, hablándole de tú, en máximo 5 oraciones (100 palabras). Sin emojis ni listas.',
     '2. Empieza reconociendo algo concreto que hizo bien, usando los datos.',
     '3. Si hay ejercicios estancados, menciona máximo 2 por su nombre y sugiere, sin obligar, subir un poco el peso o las repeticiones.',
     '4. Si los días completos son menos que los planeados, anímalo a ser constante sin regañarlo.',
     '5. Si hay notas de lesiones o un comentario de dolor, recomienda consultar a un profesional de la salud. No des diagnósticos, tratamientos ni consejos médicos.',
     '6. Usa SOLO los datos de arriba. No inventes ejercicios, pesos ni fechas.',
     '7. Si no hubo ningún entrenamiento en el periodo, dilo con amabilidad y anímalo a retomar; no hables de progreso.',
+    '8. Usa la comparación con el periodo anterior para decir qué mejoró o bajó, con sus números.',
+    '9. Solo habla de un patrón de días si aparece en "Patrones" (pasó 3 o más semanas). Un caso aislado no es un patrón: no lo menciones.',
+    '10. Comida y peso: da máximo 1 tip práctico y concreto de alimentación como sugerencia (por ejemplo, un alimento para sumar proteína), comparando con lo estimado para su objetivo. Nunca des dietas, cantidades estrictas ni consejos médicos. Si registró comida menos de 3 días, solo invítalo a registrar sus comidas.',
     '',
     'Responde solo con JSON: {"mensaje": "..."}',
   ].join('\n');
@@ -297,4 +317,214 @@ export function errorDeGemini(estado: number): ErrorFeedback {
   }
   if (estado === 503) return new ErrorFeedback(503, MENSAJES.ocupada);
   return new ErrorFeedback(502, MENSAJES.respuestaRara);
+}
+
+// ---------------------------------------------------------------- comparación, comida y peso
+// Decisión del PO (30/11): el código calcula todo esto; Gemini solo lo usa para redactar.
+
+/** El periodo anterior del mismo largo (termina el día antes de que empieza [p]). */
+export function periodoAnterior(p: Periodo): Periodo {
+  const largo = diasEntre(p.inicio, p.fin);
+  const fin = sumarDias(p.inicio, -1);
+  return { tipo: p.tipo, inicio: sumarDias(fin, -(largo - 1)), fin };
+}
+
+export interface Comparacion {
+  completos: [number, number]; // [anterior, actual]
+  parciales: [number, number];
+  volumen_kg: [number, number];
+  /** Ejercicios cuyo peso máximo subió contra el periodo anterior. */
+  subieron: { nombre: string; antes: number; ahora: number }[];
+}
+
+const volumenTotal = (series: SerieDato[]) =>
+  redondear(series.reduce((t, s) => t + (s.peso_kg >= 0 && s.repeticiones >= 0 ? s.peso_kg * s.repeticiones : 0), 0));
+
+const maximos = (series: SerieDato[]) => {
+  const m = new Map<number, { nombre: string; kg: number }>();
+  for (const s of series) {
+    const previo = m.get(s.id_ejercicio);
+    if (!previo || s.peso_kg > previo.kg) m.set(s.id_ejercicio, { nombre: s.nombre_oficial, kg: s.peso_kg });
+  }
+  return m;
+};
+
+/** Compara días y series del periodo con los del anterior. */
+export function compararPeriodos(
+  diasActual: ConteoDias,
+  diasAnterior: ConteoDias,
+  seriesActual: SerieDato[],
+  seriesAnterior: SerieDato[],
+): Comparacion {
+  const ahora = maximos(seriesActual);
+  const antes = maximos(seriesAnterior);
+  const subieron = [...ahora.entries()]
+    .filter(([id, e]) => e.kg > 0 && (antes.get(id)?.kg ?? Infinity) < e.kg)
+    .map(([id, e]) => ({ nombre: e.nombre, antes: redondear(antes.get(id)!.kg), ahora: redondear(e.kg) }))
+    .sort((a, b) => (b.ahora - b.antes) - (a.ahora - a.antes))
+    .slice(0, 3);
+  return {
+    completos: [diasAnterior.verde, diasActual.verde],
+    parciales: [diasAnterior.naranja, diasActual.naranja],
+    volumen_kg: [volumenTotal(seriesAnterior), volumenTotal(seriesActual)],
+    subieron,
+  };
+}
+
+const NOMBRES_DIA = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+
+/**
+ * Patrones con evidencia: un día de la rutina que salió parcial o sin registro en 3 o más
+ * de las últimas 4 semanas que terminan en [fin]. Una o dos veces puede ser una mala racha,
+ * así que no cuenta (decisión del PO del 30/11).
+ */
+export function detectarPatrones(sesiones: SesionDato[], diasEntreno: number[] | undefined, fin: string): string[] {
+  if (!diasEntreno || diasEntreno.length === 0) return [];
+  const estado = new Map<string, EstadoSesion>();
+  for (const s of sesiones) {
+    const previo = estado.get(s.fecha);
+    if (!previo || PRIORIDAD[s.estado] > PRIORIDAD[previo]) estado.set(s.fecha, s.estado);
+  }
+  const patrones: string[] = [];
+  for (const dia of diasEntreno) {
+    let malas = 0;
+    let semanas = 0;
+    for (let i = 0; i < 28; i++) {
+      const fecha = sumarDias(fin, -i);
+      if (diaSemanaDe(fecha) !== dia) continue;
+      semanas++;
+      if (estado.get(fecha) !== 'completa') malas++;
+    }
+    if (semanas >= 4 && malas >= 3) {
+      patrones.push(`El ${NOMBRES_DIA[dia]} quedó parcial o sin registro ${malas} de las últimas ${semanas} semanas`);
+    }
+  }
+  return patrones;
+}
+
+export interface ComidaDato {
+  fecha: string;
+  calorias: number;
+  proteinas_g: number;
+  carbohidratos_g: number;
+  grasas_g: number;
+}
+
+export interface ResumenComidas {
+  dias_con_registro: number;
+  /** Promedios por día con registro. */
+  calorias: number;
+  proteinas_g: number;
+  carbohidratos_g: number;
+  grasas_g: number;
+}
+
+/** Promedio diario de lo que registró (solo los días que registró algo). */
+export function resumirComidas(comidas: ComidaDato[]): ResumenComidas | null {
+  const porDia = new Map<string, ComidaDato>();
+  for (const c of comidas) {
+    const d = porDia.get(c.fecha) ?? { fecha: c.fecha, calorias: 0, proteinas_g: 0, carbohidratos_g: 0, grasas_g: 0 };
+    d.calorias += c.calorias || 0;
+    d.proteinas_g += c.proteinas_g || 0;
+    d.carbohidratos_g += c.carbohidratos_g || 0;
+    d.grasas_g += c.grasas_g || 0;
+    porDia.set(c.fecha, d);
+  }
+  const n = porDia.size;
+  if (n === 0) return null;
+  const suma = (k: keyof Omit<ComidaDato, 'fecha'>) => [...porDia.values()].reduce((t, d) => t + d[k], 0);
+  return {
+    dias_con_registro: n,
+    calorias: Math.round(suma('calorias') / n),
+    proteinas_g: Math.round(suma('proteinas_g') / n),
+    carbohidratos_g: Math.round(suma('carbohidratos_g') / n),
+    grasas_g: Math.round(suma('grasas_g') / n),
+  };
+}
+
+export interface Necesidades {
+  calorias: number;
+  proteina_min_g: number;
+  proteina_max_g: number;
+}
+
+/**
+ * Estimación aproximada para dar contexto a los tips (no es una dieta): Mifflin-St Jeor
+ * con un factor de actividad por días de entrenamiento, ajustada por objetivo, y proteína
+ * de 1.6 a 2.2 g por kg. Sin peso o estatura no se estima.
+ */
+export function estimarNecesidades(d: {
+  peso_kg?: number | null;
+  estatura_cm?: number | null;
+  edad?: number | null;
+  sexo?: string | null;
+  dias_por_semana: number;
+  objetivo?: string | null;
+}): Necesidades | null {
+  if (!d.peso_kg || !d.estatura_cm) return null;
+  const edad = d.edad && d.edad > 0 ? d.edad : 25;
+  const ajusteSexo = d.sexo === 'masculino' ? 5 : d.sexo === 'femenino' ? -161 : -78;
+  const basal = 10 * d.peso_kg + 6.25 * d.estatura_cm - 5 * edad + ajusteSexo;
+  const actividad = d.dias_por_semana <= 2 ? 1.375 : d.dias_por_semana <= 4 ? 1.55 : 1.725;
+  const objetivo = d.objetivo === 'perdida_grasa' ? 0.85 : d.objetivo === 'hipertrofia' ? 1.1 : 1;
+  return {
+    calorias: Math.round((basal * actividad * objetivo) / 10) * 10,
+    proteina_min_g: Math.round(d.peso_kg * 1.6),
+    proteina_max_g: Math.round(d.peso_kg * 2.2),
+  };
+}
+
+export interface CambioPeso {
+  antes: number;
+  ahora: number;
+  desde: string;
+}
+
+/** Primera y última medición (en orden de fecha) desde [desde]; null si hay menos de 2. */
+export function cambioDePeso(mediciones: { fecha: string; peso_kg: number }[], desde: string): CambioPeso | null {
+  const lista = mediciones.filter((m) => m.fecha >= desde && m.peso_kg > 0).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  if (lista.length < 2) return null;
+  return { antes: redondear(lista[0].peso_kg), ahora: redondear(lista[lista.length - 1].peso_kg), desde: lista[0].fecha };
+}
+
+/** Edad en años cumplidos a [hoy] desde 'AAAA-MM-DD'. */
+export function edadEn(fechaNacimiento: string | null | undefined, hoy: string): number | null {
+  if (!fechaNacimiento) return null;
+  const [a, m, d] = fechaNacimiento.slice(0, 10).split('-').map(Number);
+  const [ha, hm, hd] = hoy.split('-').map(Number);
+  return ha - a - (hm < m || (hm === m && hd < d) ? 1 : 0);
+}
+
+/** Líneas del prompt con la comparación, patrones, comida y peso (vacío si no hay datos). */
+export function lineasExtra(d: DatosFeedback): string[] {
+  const l: string[] = [];
+  const c = d.comparacion;
+  if (c) {
+    l.push(
+      `- Comparado con el periodo anterior: días completos ${c.completos[0]} → ${c.completos[1]}; ` +
+        `parciales ${c.parciales[0]} → ${c.parciales[1]}; volumen ${c.volumen_kg[0]} → ${c.volumen_kg[1]} kg.`,
+    );
+    if (c.subieron.length > 0) {
+      l.push(`- Subió de peso máximo en: ${c.subieron.map((s) => `${s.nombre} (${s.antes} → ${s.ahora} kg)`).join(', ')}.`);
+    }
+  }
+  l.push(`- Patrones (3 o más semanas): ${d.patrones && d.patrones.length > 0 ? d.patrones.join('; ') : 'ninguno'}.`);
+  if (d.objetivo) l.push(`- Objetivo: ${d.objetivo}.`);
+  if (d.peso) l.push(`- Peso corporal: ${d.peso.antes} kg (${d.peso.desde}) → ${d.peso.ahora} kg.`);
+  const comidas = d.comidas;
+  if (comidas) {
+    l.push(
+      `- Comida registrada ${comidas.dias_con_registro} días; promedio por día: ${comidas.calorias} kcal, ` +
+        `${comidas.proteinas_g} g de proteína, ${comidas.carbohidratos_g} g de carbohidratos, ${comidas.grasas_g} g de grasa.`,
+    );
+  } else {
+    l.push('- Comida: no registró comidas en el periodo.');
+  }
+  if (d.necesidades) {
+    l.push(
+      `- Estimado aproximado para su objetivo: ${d.necesidades.calorias} kcal al día y de ` +
+        `${d.necesidades.proteina_min_g} a ${d.necesidades.proteina_max_g} g de proteína.`,
+    );
+  }
+  return l;
 }

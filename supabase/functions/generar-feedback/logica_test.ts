@@ -4,6 +4,13 @@ import { assert, assertEquals, assertThrows } from 'jsr:@std/assert@1';
 import {
   bloquearInmediato,
   calcularPeriodo,
+  cambioDePeso,
+  compararPeriodos,
+  detectarPatrones,
+  edadEn,
+  estimarNecesidades,
+  periodoAnterior,
+  resumirComidas,
   construirPrompt,
   contarDias,
   diaSemanaDe,
@@ -123,7 +130,78 @@ Deno.test('leerMensaje: acepta JSON limpio o con ``` y rechaza respuestas vacía
   assertThrows(() => leerMensaje('no es json'), ErrorFeedback);
 });
 
-Deno.test('bloquearInmediato: máximo 3 generaciones inmediatas al día', () => {
-  assertEquals(bloquearInmediato(2), false);
-  assertEquals(bloquearInmediato(3), true);
+Deno.test('bloquearInmediato: 1 al día, 3 para el demo', () => {
+  assertEquals(bloquearInmediato(0), false);
+  assertEquals(bloquearInmediato(1), true);
+  assertEquals(bloquearInmediato(2, true), false);
+  assertEquals(bloquearInmediato(3, true), true);
+});
+
+Deno.test('periodoAnterior: mismo largo, justo antes', () => {
+  assertEquals(periodoAnterior({ tipo: 'semanal', inicio: '2026-11-23', fin: '2026-11-29' }),
+    { tipo: 'semanal', inicio: '2026-11-16', fin: '2026-11-22' });
+  assertEquals(periodoAnterior({ tipo: 'mensual', inicio: '2026-11-01', fin: '2026-11-30' }),
+    { tipo: 'mensual', inicio: '2026-10-02', fin: '2026-10-31' });
+});
+
+Deno.test('compararPeriodos: días, volumen y ejercicios que subieron', () => {
+  const c = compararPeriodos(
+    { verde: 4, naranja: 0, azul: 3, gris: 0 },
+    { verde: 2, naranja: 1, azul: 3, gris: 1 },
+    [serie('2026-11-24', 62.5), serie('2026-11-24', 40, 10, 2, 'Remo')],
+    [serie('2026-11-17', 60), serie('2026-11-17', 40, 10, 2, 'Remo')],
+  );
+  assertEquals(c.completos, [2, 4]);
+  assertEquals(c.parciales, [1, 0]);
+  assertEquals(c.volumen_kg, [1000, 1025]);
+  assertEquals(c.subieron, [{ nombre: 'Press de banca', antes: 60, ahora: 62.5 }]);
+});
+
+Deno.test('detectarPatrones: 3 de 4 semanas sí, 2 de 4 (mala racha) no', () => {
+  // Jueves: 5, 12, 19 y 26 de noviembre de 2026.
+  const tres = [{ fecha: '2026-11-26', estado: 'completa' as const }];
+  assertEquals(detectarPatrones(tres, [4], '2026-11-29'),
+    ['El jueves quedó parcial o sin registro 3 de las últimas 4 semanas']);
+  const dos = [{ fecha: '2026-11-26', estado: 'completa' as const }, { fecha: '2026-11-12', estado: 'completa' as const }];
+  assertEquals(detectarPatrones(dos, [4], '2026-11-29'), []);
+});
+
+Deno.test('resumirComidas: promedio por día con registro', () => {
+  const r = resumirComidas([
+    { fecha: '2026-11-24', calorias: 1000, proteinas_g: 50, carbohidratos_g: 100, grasas_g: 30 },
+    { fecha: '2026-11-24', calorias: 800, proteinas_g: 40, carbohidratos_g: 80, grasas_g: 20 },
+    { fecha: '2026-11-25', calorias: 2000, proteinas_g: 100, carbohidratos_g: 200, grasas_g: 60 },
+  ]);
+  assertEquals(r, { dias_con_registro: 2, calorias: 1900, proteinas_g: 95, carbohidratos_g: 190, grasas_g: 55 });
+  assertEquals(resumirComidas([]), null);
+});
+
+Deno.test('estimarNecesidades: Mifflin-St Jeor por objetivo y proteína por kg', () => {
+  // Hombre, 75 kg, 175 cm, 25 años, 4 días: basal 1723.75 × 1.55 = 2671.8 → 2670 kcal.
+  assertEquals(estimarNecesidades({ peso_kg: 75, estatura_cm: 175, edad: 25, sexo: 'masculino', dias_por_semana: 4 }),
+    { calorias: 2670, proteina_min_g: 120, proteina_max_g: 165 });
+  const perdida = estimarNecesidades({ peso_kg: 75, estatura_cm: 175, edad: 25, sexo: 'masculino', dias_por_semana: 4, objetivo: 'perdida_grasa' });
+  assertEquals(perdida?.calorias, 2270);
+  assertEquals(estimarNecesidades({ peso_kg: 75, estatura_cm: null, dias_por_semana: 4 }), null);
+});
+
+Deno.test('cambioDePeso y edadEn', () => {
+  assertEquals(cambioDePeso([{ fecha: '2026-11-25', peso_kg: 74.2 }, { fecha: '2026-11-02', peso_kg: 75 }], '2026-11-01'),
+    { antes: 75, ahora: 74.2, desde: '2026-11-02' });
+  assertEquals(cambioDePeso([{ fecha: '2026-11-25', peso_kg: 74.2 }], '2026-11-01'), null);
+  assertEquals(edadEn('2005-12-01', '2026-11-30'), 20);
+  assertEquals(edadEn('2005-11-30', '2026-11-30'), 21);
+});
+
+Deno.test('construirPrompt: lleva comparación, patrones, comida y la regla de no exagerar', () => {
+  const p = construirPrompt(datos({
+    comparacion: { completos: [2, 4], parciales: [1, 0], volumen_kg: [1000, 1025], subieron: [] },
+    patrones: [],
+    comidas: null,
+    necesidades: { calorias: 2750, proteina_min_g: 120, proteina_max_g: 165 },
+  }));
+  for (const texto of ['días completos 2 → 4', 'Patrones (3 o más semanas): ninguno', 'no registró comidas',
+    'de 120 a 165 g de proteína', 'Un caso aislado no es un patrón', 'Nunca des dietas']) {
+    assert(p.includes(texto), `falta: ${texto}`);
+  }
 });

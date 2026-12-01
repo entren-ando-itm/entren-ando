@@ -234,11 +234,15 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   series hechas (`completada_en` no nulo), alias y lesiones; `logica.ts` cuenta días por color,
   volumen y **estancamiento** (mismo peso máximo 3 semanas seguidas) y Gemini solo redacta el
   mensaje. Sin entrenamientos guarda un mensaje fijo sin llamar a Gemini. Modo usuario
-  (`{"ahora": true}`, máximo 3 al día) y modo programado con pg_cron (semanal Premium, mensual
+  (`{"ahora": true}`, 1 al día y 3 para el demo; solo si hay datos nuevos) y modo programado con pg_cron (semanal Premium, mensual
   Gratuito; no repite periodos). Los días sin sesión que no tocaba entrenar según el ciclo activo
   cuentan como descanso, no como grises.
   Por qué / decisión (PO): el estancamiento lo calcula el código, no la IA; la generación
   inmediata analiza "hasta hoy" según el plan.
+  Decisión del PO (30/11): el código compara con el periodo anterior (días, volumen y quién
+  subió de peso), detecta patrones solo si se repiten 3 de 4 semanas (una o dos son mala racha),
+  resume comida y macros contra un estimado aproximado para el objetivo (Mifflin-St Jeor, 1.6–2.2 g
+  de proteína por kg) y el cambio de peso; Gemini da máximo un tip de comida como sugerencia.
   Para el siguiente: publicar con `supabase functions deploy generar-feedback --no-verify-jwt`
   (pg_cron no manda JWT) y correr `supabase/ajustes_ent68.sql` en el SQL Editor (pg_net, Vault y
   cron). Secretos: `GEMINI_API_KEY` y `CRON_SECRETO`. Pruebas: `deno test supabase/functions/generar-feedback`.
