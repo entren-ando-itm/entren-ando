@@ -8,6 +8,7 @@ import '../../../core/diseno.dart';
 import '../../../core/sync/sincronizacion.dart';
 import 'comparacion.dart';
 import 'feedback_repositorio.dart';
+import 'mensaje_formateado.dart';
 
 /// Perfil → Mensajes de la IA (ENT-69 / ENT-116, ENT-115).
 ///
@@ -168,7 +169,7 @@ class _TarjetaMensaje extends StatelessWidget {
             ),
             const SizedBox(height: Medidas.espacio2),
             Text(
-              feedback.mensaje,
+              MensajeFormateado.desde(feedback.mensaje).titular,
               style: textos.bodyMedium,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -201,7 +202,7 @@ class _HojaMensaje extends StatelessWidget {
           subtitulo: textoPeriodo(feedback),
         ),
         const SizedBox(height: Medidas.espacio4),
-        Text(feedback.mensaje, style: textos.bodyLarge),
+        _CuerpoMensaje(mensaje: MensajeFormateado.desde(feedback.mensaje)),
         if (feedback.estancamiento) ...[
           const SizedBox(height: Medidas.espacio4),
           const Aviso(
@@ -294,6 +295,50 @@ class _Comparacion extends ConsumerWidget {
         const SizedBox(height: Medidas.espacio5),
         const EtiquetaSeccion('Mensajes'),
         const SizedBox(height: Medidas.espacio3),
+      ],
+    );
+  }
+}
+
+class _CuerpoMensaje extends StatelessWidget {
+  const _CuerpoMensaje({required this.mensaje});
+
+  final MensajeFormateado mensaje;
+
+  static IconData _icono(TipoSugerencia tipo) => switch (tipo) {
+        TipoSugerencia.entrenamiento => Icons.fitness_center_rounded,
+        TipoSugerencia.comida => Icons.restaurant_outlined,
+        TipoSugerencia.constancia => Icons.event_repeat_rounded,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final textos = Theme.of(context).textTheme;
+    Widget fila(IconData icono, String texto) => Padding(
+          padding: const EdgeInsets.only(top: Medidas.espacio3),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icono, size: 20, color: context.colores.tinta2),
+              const SizedBox(width: Medidas.espacio3),
+              Expanded(child: Text(texto, style: textos.bodyMedium)),
+            ],
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(mensaje.titular, style: textos.bodyLarge),
+        if (mensaje.logros.isNotEmpty) ...[
+          const SizedBox(height: Medidas.espacio5),
+          const EtiquetaSeccion('Lo que hiciste bien'),
+          for (final logro in mensaje.logros) fila(Icons.check_circle_outline_rounded, logro),
+        ],
+        if (mensaje.sugerencias.isNotEmpty) ...[
+          const SizedBox(height: Medidas.espacio5),
+          const EtiquetaSeccion('Para la próxima'),
+          for (final s in mensaje.sugerencias) fila(_icono(s.tipo), s.texto),
+        ],
       ],
     );
   }
