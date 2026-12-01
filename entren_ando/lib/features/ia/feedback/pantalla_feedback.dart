@@ -222,14 +222,30 @@ class _HojaMensaje extends StatelessWidget {
 class _Comparacion extends ConsumerWidget {
   const _Comparacion();
 
-  static String _numero(double n) => n % 1 == 0 ? n.toStringAsFixed(0) : n.toStringAsFixed(1);
+  static final _miles = NumberFormat.decimalPattern('es_MX');
 
-  /// "↑ 2 vs antes", "↓ 1.5 vs antes" o "Igual que antes".
-  static String _cambio(double antes, double ahora, {String unidad = ''}) {
+  static String _numero(double n) =>
+      n % 1 == 0 ? _miles.format(n.round()) : NumberFormat('#,##0.0', 'es_MX').format(n);
+
+  static String _dia(String fecha) => DateFormat("d 'de' MMMM", 'es').format(DateTime.parse(fecha));
+
+  /// "1 al 31 de octubre" o "24 de octubre al 2 de noviembre".
+  static String _rango(String inicio, String fin) {
+    final a = DateTime.parse(inicio);
+    final b = DateTime.parse(fin);
+    final primero = a.month == b.month ? '${a.day}' : _dia(inicio);
+    return '$primero al ${_dia(fin)}';
+  }
+
+  /// "Antes: 3 (1 más)", "Antes: 3,800 kg (302 kg menos)", "Antes: 2 (igual)".
+  /// Si antes no hubo nada: "Antes: sin registro".
+  static String _antes(double antes, double ahora, {String unidad = ''}) {
+    if (antes == 0) return 'Antes: sin registro';
     final diferencia = ahora - antes;
-    if (diferencia.abs() < 0.05) return 'Igual que antes';
-    final flecha = diferencia > 0 ? '↑' : '↓';
-    return '$flecha ${_numero(diferencia.abs())}$unidad vs antes';
+    final cambio = diferencia.abs() < 0.05
+        ? 'igual'
+        : '${_numero(diferencia.abs())}$unidad ${diferencia > 0 ? 'más' : 'menos'}';
+    return 'Antes: ${_numero(antes)}$unidad ($cambio)';
   }
 
   @override
@@ -237,14 +253,23 @@ class _Comparacion extends ConsumerWidget {
     final c = ref.watch(comparacionProvider).value;
     if (c == null || c.vacia) return const SizedBox.shrink();
     final textos = Theme.of(context).textTheme;
-    final volumen = NumberFormat.decimalPattern('es_MX').format(c.volumenKg.round());
     final pesoAntes = c.pesoAntes;
     final pesoAhora = c.pesoAhora;
+    final pesoDesde = c.pesoDesde;
+
+    String textoPeso() {
+      final diferencia = pesoAhora! - pesoAntes!;
+      if (diferencia.abs() < 0.05) return 'Peso corporal · igual desde el ${_dia(pesoDesde!)}';
+      return 'Peso corporal · ${_numero(diferencia.abs())} kg ${diferencia > 0 ? 'más' : 'menos'} '
+          'desde el ${_dia(pesoDesde!)}';
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        EtiquetaSeccion(c.semanal ? 'Tu semana vs la anterior' : 'Tus 30 días vs los anteriores'),
+        EtiquetaSeccion(c.semanal ? 'Últimos 7 días' : 'Últimos 30 días'),
+        const SizedBox(height: Medidas.espacio1),
+        Text('Comparado con el ${_rango(c.inicioAntes, c.finAntes)}', style: textos.bodySmall),
         const SizedBox(height: Medidas.espacio3),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,26 +277,24 @@ class _Comparacion extends ConsumerWidget {
             Expanded(
               child: TarjetaDato(
                 valor: '${c.completos}',
-                etiqueta: 'Días completos\n${_cambio(c.completosAntes.toDouble(), c.completos.toDouble())}',
+                etiqueta: 'Días completos\n'
+                    '${c.completosAntes == 0 ? 'Antes: 0' : _antes(c.completosAntes.toDouble(), c.completos.toDouble())}',
               ),
             ),
             const SizedBox(width: Medidas.espacio3),
             Expanded(
               child: TarjetaDato(
-                valor: volumen,
+                valor: _numero(c.volumenKg.roundToDouble()),
                 unidad: 'kg',
-                etiqueta: 'Volumen\n${_cambio(c.volumenAntesKg, c.volumenKg, unidad: ' kg')}',
+                etiqueta: 'Peso total levantado\n'
+                    '${_antes(c.volumenAntesKg.roundToDouble(), c.volumenKg.roundToDouble(), unidad: ' kg')}',
               ),
             ),
           ],
         ),
-        if (pesoAntes != null && pesoAhora != null) ...[
+        if (pesoAntes != null && pesoAhora != null && pesoDesde != null) ...[
           const SizedBox(height: Medidas.espacio3),
-          TarjetaDato(
-            valor: _numero(pesoAhora),
-            unidad: 'kg',
-            etiqueta: 'Peso corporal · ${_cambio(pesoAntes, pesoAhora, unidad: ' kg')}',
-          ),
+          TarjetaDato(valor: _numero(pesoAhora), unidad: 'kg', etiqueta: textoPeso()),
         ],
         if (c.subieron.isNotEmpty) ...[
           const SizedBox(height: Medidas.espacio4),

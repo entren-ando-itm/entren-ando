@@ -26,8 +26,12 @@ class Comparacion {
     required this.volumenKg,
     required this.volumenAntesKg,
     required this.subieron,
+    required this.inicio,
+    required this.inicioAntes,
+    required this.finAntes,
     this.pesoAntes,
     this.pesoAhora,
+    this.pesoDesde,
   });
 
   /// true = semana (Premium), false = 30 días (Gratuito).
@@ -38,9 +42,17 @@ class Comparacion {
   final double volumenAntesKg;
   final List<EjercicioQueSubio> subieron;
 
+  /// Fechas 'AAAA-MM-DD' del periodo actual (hasta hoy) y del anterior.
+  final String inicio;
+  final String inicioAntes;
+  final String finAntes;
+
   /// Primera y última medición desde que empieza el periodo anterior (null si hay menos de 2).
   final double? pesoAntes;
   final double? pesoAhora;
+
+  /// Fecha de la primera medición usada ([pesoAntes]).
+  final String? pesoDesde;
 
   /// true si no hay nada que comparar (sin sesiones ni series en los dos periodos).
   bool get vacia => completos == 0 && completosAntes == 0 && volumenKg == 0 && volumenAntesKg == 0;
@@ -97,8 +109,12 @@ Comparacion calcularComparacion({
     volumenKg: volumenEn(actual),
     volumenAntesKg: volumenEn(anterior),
     subieron: subieron.take(3).toList(),
+    inicio: i,
+    inicioAntes: ia,
+    finAntes: Fechas.fecha(inicio.subtract(const Duration(days: 1))),
     pesoAntes: pesos.length >= 2 ? pesos.first.pesoKg : null,
     pesoAhora: pesos.length >= 2 ? pesos.last.pesoKg : null,
+    pesoDesde: pesos.length >= 2 ? pesos.first.fecha : null,
   );
 }
 

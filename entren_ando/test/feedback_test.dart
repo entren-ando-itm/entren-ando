@@ -72,6 +72,8 @@ void main() {
     expect(c.subieron.single.nombre, 'Press de banca');
     expect(c.pesoAntes, 75);
     expect(c.pesoAhora, 74.2);
+    expect(c.pesoDesde, '2026-11-20');
+    expect((c.inicio, c.inicioAntes, c.finAntes), ('2026-11-24', '2026-11-17', '2026-11-23'));
   });
 
   final temas = {'claro': TemaEntrenAndo.claro(), 'oscuro': TemaEntrenAndo.oscuro()};
@@ -107,7 +109,11 @@ void main() {
       expect(find.text('Mensual · octubre de 2026'), findsOneWidget);
       expect(find.text('Sin leer'), findsOneWidget);
       expect(find.textContaining('Estancamiento'), findsOneWidget);
-      expect(find.text('TU SEMANA VS LA ANTERIOR'), findsOneWidget);
+      expect(find.text('ÚLTIMOS 7 DÍAS'), findsOneWidget);
+      expect(find.text('Comparado con el 17 al 23 de noviembre'), findsOneWidget);
+      expect(find.text('Días completos\nAntes: 1 (1 más)'), findsOneWidget);
+      expect(find.text('Peso total levantado\nAntes: 480 kg (20 kg más)'), findsOneWidget);
+      expect(find.text('Peso corporal · 0.8 kg menos desde el 20 de noviembre'), findsOneWidget);
       expect(find.text('60 → 62.5 kg'), findsOneWidget);
       // Sin red: el botón se ve desactivado y se avisa qué hacer.
       expect(find.text('Necesita internet. Tus mensajes guardados se pueden leer sin conexión.'), findsOneWidget);
