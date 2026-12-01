@@ -32,6 +32,8 @@ class _PantallaFeedbackState extends ConsumerState<PantallaFeedback> {
       _error = null;
     });
     try {
+      // Primero sube lo último que registraste, para que la IA lo tome en cuenta.
+      await ref.read(sincronizacionProvider.notifier).sincronizar();
       await ref.read(servicioFeedbackIaProvider).generarAhora();
       // El mensaje nuevo lo guarda el servidor: se baja con la sincronización.
       await ref.read(sincronizacionProvider.notifier).sincronizar();
