@@ -26,11 +26,11 @@ class MensajeFormateado {
         seccion = linea.contains('próxima') ? 'sugerencias' : 'logros';
         continue;
       }
-      final esViñeta = linea.startsWith('- ');
-      final contenido = esViñeta ? linea.substring(2).trim() : linea;
-      if (seccion == 'logros' && esViñeta) {
+      final esVineta = linea.startsWith('- ');
+      final contenido = esVineta ? linea.substring(2).trim() : linea;
+      if (seccion == 'logros' && esVineta) {
         logros.add(contenido);
-      } else if (seccion == 'sugerencias' && esViñeta) {
+      } else if (seccion == 'sugerencias' && esVineta) {
         sugerencias.add(Sugerencia.desde(contenido));
       } else if (seccion == null) {
         titular.add(contenido);
