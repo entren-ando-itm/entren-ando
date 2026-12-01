@@ -217,11 +217,6 @@ async function generarParaUsuario(db: SupabaseClient, idUsuario: string, periodo
 
   if (sinEntrenos(datos)) {
     mensaje = MENSAJE_SIN_ENTRENOS[periodo.tipo]; // sin Gemini: no gasta cuota ni inventa
-    // Se registra igual, para que el límite del día también cuente estos.
-    idSolicitud = crypto.randomUUID();
-    const { error } = await db.from('solicitud_ia')
-      .insert({ id_solicitud: idSolicitud, id_usuario: idUsuario, tipo: 'feedback', estado: 'completada' });
-    if (error) throw error;
   } else {
     idSolicitud = crypto.randomUUID();
     const { error } = await db.from('solicitud_ia')
@@ -332,10 +327,12 @@ Deno.serve(async (req) => {
 
   try {
     // Límite por día (desde la medianoche de Ciudad de México = 06:00 UTC): 1, o 3 para el
-    // demo. Solo cuentan las que salieron bien; un fallo de Gemini no gasta el del día.
-    const inicioHoy = `${fechaCdmx(new Date())}T06:00:00Z`;
-    const { count } = await db.from('solicitud_ia').select('id_solicitud', { count: 'exact', head: true })
-      .eq('id_usuario', usuario.id).eq('tipo', 'feedback').eq('estado', 'completada').gte('fecha_hora', inicioHoy);
+    // demo. Cuentan los feedback "hasta hoy" que sí se guardaron: un fallo de Gemini no gasta
+    // el del día y el que manda el plan (pg_cron, periodo ya cerrado) tampoco.
+    const hoy = fechaCdmx(new Date());
+    const { count } = await db.from('feedback_ia').select('id_feedback', { count: 'exact', head: true })
+      .eq('id_usuario', usuario.id).eq('periodo_fin', hoy).eq('eliminado', false)
+      .gte('generado_en', `${hoy}T06:00:00Z`);
     const esDemo = usuario.email?.toLowerCase() === CORREO_DEMO;
     if (bloquearInmediato(count ?? 0, esDemo)) return responder(429, { error: MENSAJES.limiteHoy, codigo: 'limite_hoy' });
 
