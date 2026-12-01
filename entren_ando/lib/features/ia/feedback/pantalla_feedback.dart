@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/conectividad/boton_con_red.dart';
 import '../../../core/diseno.dart';
 import '../../../core/sync/sincronizacion.dart';
+import 'comida_alcanza.dart';
 import 'comparacion.dart';
 import 'feedback_repositorio.dart';
 import 'mensaje_formateado.dart';
@@ -251,7 +252,12 @@ class _Comparacion extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = ref.watch(comparacionProvider).value;
-    if (c == null || c.vacia) return const SizedBox.shrink();
+    if (c == null || c.vacia) {
+      return const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [_ComidaAlcanza()],
+      );
+    }
     final textos = Theme.of(context).textTheme;
     final pesoAntes = c.pesoAntes;
     final pesoAhora = c.pesoAhora;
@@ -316,10 +322,81 @@ class _Comparacion extends ConsumerWidget {
           ],
         ],
         const SizedBox(height: Medidas.espacio5),
+        const _ComidaAlcanza(),
         const EtiquetaSeccion('Mensajes'),
         const SizedBox(height: Medidas.espacio3),
       ],
     );
+  }
+}
+
+/// ¿Tu comida alcanza? (ENT-131): promedio diario contra lo que necesitas.
+class _ComidaAlcanza extends ConsumerWidget {
+  const _ComidaAlcanza();
+
+  static final _miles = NumberFormat.decimalPattern('es_MX');
+
+  static String _estado(Nivel? nivel, {required bool proteina}) => switch (nivel) {
+        Nivel.falta => 'Te falta',
+        Nivel.bien => 'Vas bien',
+        Nivel.sobra => proteina ? 'Más de lo necesario' : 'Te pasas',
+        null => '',
+      };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = ref.watch(comidaAlcanzaProvider).value;
+    if (c == null) return const SizedBox.shrink();
+    final textos = Theme.of(context).textTheme;
+    final n = c.necesidades;
+    final hijos = <Widget>[
+      const EtiquetaSeccion('¿Tu comida alcanza?'),
+      const SizedBox(height: Medidas.espacio1),
+      Text(
+        c.falta == null
+            ? 'Promedio de ${c.diasConRegistro} ${c.diasConRegistro == 1 ? 'día' : 'días'} con comidas '
+                '(${c.semanal ? 'últimos 7 días' : 'últimos 30 días'})'
+            : 'Compara lo que comes con lo que necesitas',
+        style: textos.bodySmall,
+      ),
+      const SizedBox(height: Medidas.espacio3),
+    ];
+    if (c.falta != null || n == null) {
+      hijos.add(Aviso(c.falta ?? '', icono: Icons.restaurant_outlined));
+    } else {
+      hijos.addAll([
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TarjetaDato(
+                valor: '${c.proteinaDia}',
+                unidad: 'g',
+                etiqueta: 'Proteína al día · ${_estado(c.proteina, proteina: true)}\n'
+                    'Necesitas ${n.proteinaMin} a ${n.proteinaMax} g',
+              ),
+            ),
+            const SizedBox(width: Medidas.espacio3),
+            Expanded(
+              child: TarjetaDato(
+                valor: _miles.format(c.caloriasDia),
+                unidad: 'kcal',
+                etiqueta: 'Calorías al día · ${_estado(c.calorias, proteina: false)}\n'
+                    'Necesitas unas ${_miles.format(n.calorias)}',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: Medidas.espacio2),
+        Text(
+          'Es una estimación ${c.paraObjetivo} con tu peso, tus días de entrenamiento y tu objetivo; '
+          'no es una dieta. La IA te sugiere con qué completar en tus mensajes.',
+          style: textos.bodySmall,
+        ),
+      ]);
+    }
+    hijos.add(const SizedBox(height: Medidas.espacio5));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: hijos);
   }
 }
 

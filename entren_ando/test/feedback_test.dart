@@ -1,5 +1,6 @@
 import 'package:entren_ando/core/conectividad/conectividad.dart';
 import 'package:entren_ando/core/diseno.dart';
+import 'package:entren_ando/features/ia/feedback/comida_alcanza.dart';
 import 'package:entren_ando/features/ia/feedback/comparacion.dart';
 import 'package:entren_ando/features/ia/feedback/feedback_repositorio.dart';
 import 'package:entren_ando/features/ia/feedback/pantalla_feedback.dart';
@@ -48,6 +49,39 @@ void main() {
     expect(textoPeriodo(mensual), 'Mensual · octubre de 2026');
   });
 
+  test('calcularComidaAlcanza: promedio por día contra lo que necesitas', () {
+    final c = calcularComidaAlcanza(
+      semanal: true,
+      comidas: const [
+        (fecha: '2026-11-29', calorias: 1000, proteinas: 50),
+        (fecha: '2026-11-29', calorias: 800, proteinas: 40),
+        (fecha: '2026-11-30', calorias: 2000, proteinas: 104),
+      ],
+      pesoKg: 72,
+      estaturaCm: 172,
+      edad: 21,
+      sexo: 'masculino',
+      diasPorSemana: 3,
+      objetivo: 'hipertrofia',
+    );
+    // Basal 10·72 + 6.25·172 − 5·21 + 5 = 1695; × 1.55 × 1.1 ≈ 2890.
+    expect(c.necesidades!.calorias, 2890);
+    expect((c.necesidades!.proteinaMin, c.necesidades!.proteinaMax), (115, 158));
+    expect((c.diasConRegistro, c.caloriasDia, c.proteinaDia), (2, 1900, 97));
+    expect((c.proteina, c.calorias), (Nivel.falta, Nivel.falta));
+    expect(c.falta, isNull);
+    expect(c.paraObjetivo, 'para ganar músculo');
+  });
+
+  test('calcularComidaAlcanza: sin peso o sin comidas dice qué falta', () {
+    final sinPeso = calcularComidaAlcanza(semanal: false, comidas: const [], diasPorSemana: 3);
+    expect(sinPeso.falta, contains('peso y estatura'));
+    final sinComidas = calcularComidaAlcanza(
+      semanal: false, comidas: const [], pesoKg: 70, estaturaCm: 170, diasPorSemana: 3);
+    expect(sinComidas.falta, contains('Registra tus comidas'));
+    expect(edadEn('2005-12-01', '2026-11-30'), 20);
+  });
+
   test('calcularComparacion: semana contra la anterior', () {
     final c = calcularComparacion(
       semanal: true,
@@ -86,6 +120,19 @@ void main() {
         overrides: [
           feedbacksProvider.overrideWith((ref) async => const [semanal, mensual]),
           hayRedProvider.overrideWith(() => _SinRed()),
+          comidaAlcanzaProvider.overrideWith((ref) async => calcularComidaAlcanza(
+                semanal: true,
+                comidas: const [
+                  (fecha: '2026-11-29', calorias: 1800, proteinas: 90),
+                  (fecha: '2026-11-30', calorias: 2000, proteinas: 104),
+                ],
+                pesoKg: 72,
+                estaturaCm: 172,
+                edad: 21,
+                sexo: 'masculino',
+                diasPorSemana: 3,
+                objetivo: 'hipertrofia',
+              )),
           comparacionProvider.overrideWith((ref) async => calcularComparacion(
                 semanal: true,
                 hoy: '2026-11-30',
@@ -109,6 +156,8 @@ void main() {
       expect(find.text('Mensual · octubre de 2026'), findsOneWidget);
       expect(find.text('Sin leer'), findsOneWidget);
       expect(find.textContaining('Estancamiento'), findsOneWidget);
+      expect(find.text('¿TU COMIDA ALCANZA?'), findsOneWidget);
+      expect(find.text('Proteína al día · Te falta\nNecesitas 115 a 158 g'), findsOneWidget);
       expect(find.text('ÚLTIMOS 7 DÍAS'), findsOneWidget);
       expect(find.text('Comparado con el 17 al 23 de noviembre'), findsOneWidget);
       expect(find.text('Días completos\nAntes: 1 (1 más)'), findsOneWidget);
