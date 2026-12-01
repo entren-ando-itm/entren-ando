@@ -79,7 +79,7 @@ void main() {
   final temas = {'claro': TemaEntrenAndo.claro(), 'oscuro': TemaEntrenAndo.oscuro()};
   for (final entrada in temas.entries) {
     testWidgets('Lista con sin leer, estancamiento y sin red (${entrada.key})', (tester) async {
-      tester.view.physicalSize = const Size(1200, 3000);
+      tester.view.physicalSize = const Size(1200, 6000);
       tester.view.devicePixelRatio = 3.0;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(ProviderScope(
