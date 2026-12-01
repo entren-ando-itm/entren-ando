@@ -53,7 +53,7 @@ del usuario, solo con `id_ejercicio` y `nombre_oficial`.
 * Cada llamada crea una fila en `solicitud_ia` (`tipo = 'rutina'`): pasa de `pendiente` a
   `completada` o `fallida`. Se escribe con la llave de servicio porque la app no puede (RLS,
   decisión 7).
-* Gemini tiene 13 s por intento para que todo quepa en los 30 s que espera la app.
+* Gemini piensa poco (`thinkingLevel: low`) y sus intentos comparten 27 s, para que todo quepa en los 30 s que espera la app.
 
 ## Publicarla (lo hace quien tenga acceso al proyecto de Supabase)
 

@@ -25,8 +25,11 @@ const MODELO = Deno.env.get('GEMINI_MODELO') ?? 'gemini-3.5-flash-lite';
 /** Dirección de la API de Gemini (se cambia solo para probar con un servidor falso). */
 const URL_GEMINI = Deno.env.get('GEMINI_URL_BASE') ?? 'https://generativelanguage.googleapis.com';
 
-/** La app espera 30 s como máximo (ENT-58); dos intentos deben caber. */
-const ESPERA_GEMINI_MS = 13_000;
+/**
+ * La app espera 30 s como máximo (ENT-58). Los intentos (1 o 2) comparten
+ * 27 s: el primero puede usar casi todo y el segundo solo lo que sobre.
+ */
+const ESPERA_TOTAL_MS = 27_000;
 
 const CABECERAS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -38,7 +41,7 @@ const responder = (estado: number, cuerpo: unknown) =>
   new Response(JSON.stringify(cuerpo), { status: estado, headers: CABECERAS });
 
 /** Llama a Gemini pidiendo salida JSON con el esquema. Devuelve el texto. */
-async function llamarGemini(prompt: string): Promise<string> {
+async function llamarGemini(prompt: string, limite: number): Promise<string> {
   const llave = Deno.env.get('GEMINI_API_KEY');
   if (!llave) throw new ErrorRutina(500, MENSAJES.noConfigurada);
   let respuesta: Response;
@@ -54,22 +57,33 @@ async function llamarGemini(prompt: string): Promise<string> {
             responseMimeType: 'application/json',
             responseSchema: ESQUEMA_RESPUESTA,
             temperature: 0.4,
+            // Pensar poco: sin esto Gemini tarda más de lo que la app espera.
+            thinkingConfig: { thinkingLevel: 'low' },
           },
         }),
-        signal: AbortSignal.timeout(ESPERA_GEMINI_MS),
+        signal: AbortSignal.timeout(Math.max(1_000, limite - Date.now())),
       },
     );
-  } catch {
+  } catch (e) {
+    console.error('generar-rutina: Gemini no respondió a tiempo', MODELO, String(e));
     throw new ErrorRutina(504, MENSAJES.sinRespuesta); // tiempo agotado o sin red
   }
-  if (!respuesta.ok) throw errorDeGemini(respuesta.status);
+  if (!respuesta.ok) {
+    console.error('generar-rutina: Gemini respondió', respuesta.status, (await respuesta.text().catch(() => '')).slice(0, 500));
+    throw errorDeGemini(respuesta.status);
+  }
   const datos = await respuesta.json().catch(() => null);
   const texto = datos?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (typeof texto !== 'string') throw new ErrorRutina(502, MENSAJES.respuestaRara);
+  if (typeof texto !== 'string') {
+    console.error('generar-rutina: respuesta sin texto', JSON.stringify(datos)?.slice(0, 500));
+    throw new ErrorRutina(502, MENSAJES.respuestaRara);
+  }
   return texto;
 }
 
 Deno.serve(async (req) => {
+  // Desde aquí corre el tiempo que espera la app.
+  const limite = Date.now() + ESPERA_TOTAL_MS;
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CABECERAS });
   if (req.method !== 'POST') return responder(405, { error: 'Usa POST.' });
 
@@ -158,7 +172,7 @@ Deno.serve(async (req) => {
     if (entrada.catalogo.length === 0) throw new ErrorRutina(400, MENSAJES.entradaInvalida);
 
     // 4. Gemini, con un reintento si inventa ids (logica.ts).
-    const { rutina, descartados, intentos } = await generarRutina(entrada, idsValidos, llamarGemini);
+    const { rutina, descartados, intentos } = await generarRutina(entrada, idsValidos, (prompt) => llamarGemini(prompt, limite));
     await terminar('completada');
     return responder(200, { id_solicitud: idSolicitud, rutina, descartados, intentos });
   } catch (e) {
