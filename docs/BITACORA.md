@@ -157,6 +157,11 @@ platican en la planeación. Ya están en Jira: ENT-121 a ENT-128.
 
 Problemas que ya le pasaron a alguien, con su solución.
 
+* **`DatabaseException(database_closed)` al volver a la app:** la sincronización en segundo plano
+  compartía la conexión de la app y la dejaba cerrada. Ya no pasa: usa `BaseDatos.abrirAparte()` y
+  `baseDatosProvider` reabre la base al volver si se cerró. Si usas la base en otro isolate, nunca
+  uses `BaseDatos.instancia()` ahí.
+
 * **Emulador en negro o muy lento:** Pixel 4 con API 34, Graphics en **Software**, RAM 2048 MB y VM
   heap 512 MB.
 * **Flutter no ve el emulador ("offline" o "No supported devices"):** cierra `qemu-system-x86_64`
@@ -234,7 +239,7 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
 
-* **2026-12-01 · ENT-109 · Pablo · PR pendiente**
+* **2026-12-01 · ENT-109 · Pablo · PR #37**
   Qué: Edge Function `escanear-comida`: valida JWT y foto (JPEG/PNG/WebP, menos de 1 MB), revisa la
   cuota del día contra `plan.max_escaneos_dia` desde la medianoche de Ciudad de México, manda la foto
   a Gemini (JSON con descripción, calorías y macros) y registra `solicitud_ia` tipo `escaneo`. Si no
@@ -242,6 +247,33 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   Por qué / decisión (PO, 1/12): las funciones de IA son de Pablo; Ángel hace cámara y pantalla.
   Para el siguiente: publicar con `supabase functions deploy escanear-comida`; pruebas con
   `deno test supabase/functions/escanear-comida`.
+
+* **2026-11-30 · ENT-131 · Pablo · PR #38**
+  Qué: tarjeta "¿Tu comida alcanza?" en Mensajes de la IA (`comida_alcanza.dart`): promedio diario
+  de proteína y calorías (7 días Premium, 30 Gratuito) contra lo que necesitas, con la misma fórmula
+  que `estimarNecesidades` del servidor. Si falta peso/estatura o comidas, dice qué registrar.
+  Para el siguiente: si cambias la fórmula, cámbiala también en `generar-feedback/logica.ts`.
+
+* **2026-11-30 · ENT-69 (ENT-115, ENT-116) · Pablo · PR #35**
+  Qué: Perfil → "Mensajes de la IA" (`/perfil/feedback`): lista del más nuevo al más viejo con tipo y
+  periodo ("Semanal · 23 al 29 de noviembre"), "Sin leer" y "Estancamiento"; al tocar uno se abre
+  completo en una hoja y se marca `leido = 1`. Funciona sin internet. "Generar feedback ahora"
+  (con `BotonConRed`) llama a `generar-feedback` y sincroniza para bajar el mensaje.
+  Arriba de la lista, "Tu semana vs la anterior" (30 días en Gratuito): días completos, volumen,
+  peso corporal y hasta 3 ejercicios que subieron de peso, calculado en el celular
+  (`comparacionProvider`, `calcularComparacion`), igual que lo que recibe la IA (decisión del PO del 30/11).
+  Para el siguiente: `feedbacksSinLeerProvider` cuenta los no leídos (para ENT-66). La pantalla no
+  está en `docs/pantallas/`; se armó con `Tarjeta`, `Pastilla`, `Aviso` y la hoja inferior. Toca
+  `pantalla_perfil.dart` (Axel) para agregar la fila.
+
+* **2026-11-30 · Arreglo base cerrada · Pablo · PR #34**
+  Qué: `BaseDatos.instancia()` comprueba la conexión con `SELECT 1` (no basta `isOpen`),
+  `baseDatosProvider` la revisa al volver a la app y se reabre sola, y la tarea en segundo plano
+  (`segundo_plano.dart`, de Ángel) abre su propia conexión con `abrirAparte()` y la cierra al terminar.
+  Además, cuando la base se crea de nuevo se borran las marcas de sincronización
+  (`MarcasSync.borrarTodas()`): antes solo se bajaba lo cambiado después de la marca vieja y la base
+  quedaba incompleta (por ejemplo, un ciclo con solo el jueves).
+  Para el siguiente: no compartas la conexión de la app fuera del isolate principal.
 
 * **2026-11-29 · ENT-68 (ENT-113, ENT-114, ENT-115) · Pablo · PR pendiente**
   Qué: Edge Function `generar-feedback` (solo servidor; la pantalla es ENT-69). Junta sesiones,
