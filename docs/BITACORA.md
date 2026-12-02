@@ -234,6 +234,18 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
 
+* **2026-11-30 · ENT-69 (ENT-115, ENT-116) · Pablo · PR #35**
+  Qué: Perfil → "Mensajes de la IA" (`/perfil/feedback`): lista del más nuevo al más viejo con tipo y
+  periodo ("Semanal · 23 al 29 de noviembre"), "Sin leer" y "Estancamiento"; al tocar uno se abre
+  completo en una hoja y se marca `leido = 1`. Funciona sin internet. "Generar feedback ahora"
+  (con `BotonConRed`) llama a `generar-feedback` y sincroniza para bajar el mensaje.
+  Arriba de la lista, "Tu semana vs la anterior" (30 días en Gratuito): días completos, volumen,
+  peso corporal y hasta 3 ejercicios que subieron de peso, calculado en el celular
+  (`comparacionProvider`, `calcularComparacion`), igual que lo que recibe la IA (decisión del PO del 30/11).
+  Para el siguiente: `feedbacksSinLeerProvider` cuenta los no leídos (para ENT-66). La pantalla no
+  está en `docs/pantallas/`; se armó con `Tarjeta`, `Pastilla`, `Aviso` y la hoja inferior. Toca
+  `pantalla_perfil.dart` (Axel) para agregar la fila.
+
 * **2026-11-30 · Arreglo base cerrada · Pablo · PR #34**
   Qué: `BaseDatos.instancia()` comprueba la conexión con `SELECT 1` (no basta `isOpen`),
   `baseDatosProvider` la revisa al volver a la app y se reabre sola, y la tarea en segundo plano
