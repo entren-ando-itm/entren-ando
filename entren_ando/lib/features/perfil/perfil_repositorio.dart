@@ -22,6 +22,22 @@ const Map<String, String> nivelesPerfil = {
   'avanzado': 'Avanzado',
 };
 
+/// Duraciones de la sesión que se ofrecen (ENT-126), en minutos, con su texto.
+/// La columna acepta de 15 a 240 (CHECK); "90 o más" se guarda como 90.
+const Map<int, String> duracionesSesion = {
+  30: '30 minutos',
+  45: '45 minutos',
+  60: '60 minutos',
+  90: '90 minutos o más',
+};
+
+/// Sexo como lo acepta el CHECK de `usuario.sexo`, con su texto.
+const Map<String, String> sexosUsuario = {
+  'femenino': 'Mujer',
+  'masculino': 'Hombre',
+  'otro': 'Otro',
+};
+
 /// Datos de perfil_entrenamiento del usuario.
 class PerfilEntrenamiento {
   const PerfilEntrenamiento({
@@ -29,12 +45,69 @@ class PerfilEntrenamiento {
     required this.nivel,
     required this.diasPorSemana,
     this.notasLesiones,
+    this.minutosPorSesion = 60,
   });
 
   final String objetivo;
   final String nivel;
   final int diasPorSemana;
   final String? notasLesiones;
+
+  /// Duración de la sesión en minutos (ENT-126). 60 si no se dijo.
+  final int minutosPorSesion;
+}
+
+/// Dónde entrena el usuario (Primeros pasos, ENT-126).
+enum DondeEntrena {
+  /// Todo el equipo del catálogo.
+  gimnasio,
+
+  /// Peso corporal y el equipo que elija.
+  casa,
+
+  /// Todo el equipo (gimnasio y casa).
+  ambos,
+}
+
+/// Respuestas de Primeros pasos (ENT-126). Las opcionales pueden ir en null.
+class RespuestasPrimerosPasos {
+  const RespuestasPrimerosPasos({
+    required this.objetivo,
+    required this.nivel,
+    required this.diasPorSemana,
+    required this.dondeEntrena,
+    required this.pesoKg,
+    required this.estaturaCm,
+    required this.minutosPorSesion,
+    this.equipoCasa = const {},
+    this.porcentajeGrasa,
+    this.notasLesiones,
+    this.fechaNacimiento,
+    this.sexo,
+  });
+
+  final String objetivo;
+  final String nivel;
+  final int diasPorSemana;
+  final DondeEntrena dondeEntrena;
+
+  /// Equipo que tiene en casa (solo cuenta si [dondeEntrena] es casa).
+  final Set<int> equipoCasa;
+  final double pesoKg;
+  final double estaturaCm;
+  final int minutosPorSesion;
+  final double? porcentajeGrasa;
+  final String? notasLesiones;
+
+  /// 'AAAA-MM-DD'.
+  final String? fechaNacimiento;
+
+  /// 'femenino', 'masculino' u 'otro'.
+  final String? sexo;
+
+  /// El equipo que se guarda en usuario_equipo según dónde entrena.
+  Set<int> equipoAGuardar(Iterable<int> todoElEquipo) =>
+      dondeEntrena == DondeEntrena.casa ? equipoCasa : todoElEquipo.toSet();
 }
 
 /// Una fila de medicion_biometrica.
@@ -106,6 +179,14 @@ abstract final class ValidarPerfil {
     return null;
   }
 
+  /// CHECK (minutos_por_sesion BETWEEN 15 AND 240).
+  static String? minutosPorSesion(int? minutos) =>
+      (minutos == null || minutos < 15 || minutos > 240) ? 'Elige cuánto dura tu sesión.' : null;
+
+  /// CHECK (sexo IS NULL OR sexo IN (...)).
+  static String? sexo(String? valor) =>
+      (valor == null || sexosUsuario.containsKey(valor)) ? null : 'Elige una opción.';
+
   /// La grasa es opcional; si la escribes, es un porcentaje mayor que 0 y menor que 100.
   static String? porcentajeGrasa(String? texto) {
     if ((texto ?? '').trim().isEmpty) return null;
@@ -128,7 +209,7 @@ class PerfilRepositorio {
 
   Future<PerfilEntrenamiento?> perfil() async {
     final filas = await _bd.rawQuery('''
-      SELECT objetivo, nivel_experiencia, dias_por_semana, notas_lesiones
+      SELECT objetivo, nivel_experiencia, dias_por_semana, notas_lesiones, minutos_por_sesion
       FROM perfil_entrenamiento
       WHERE id_usuario = ? AND eliminado = 0
     ''', [_idUsuario]);
@@ -139,14 +220,63 @@ class PerfilRepositorio {
       nivel: f['nivel_experiencia'] as String,
       diasPorSemana: f['dias_por_semana'] as int,
       notasLesiones: f['notas_lesiones'] as String?,
+      minutosPorSesion: (f['minutos_por_sesion'] as int?) ?? 60,
     );
+  }
+
+  /// true si el usuario todavía no hace Primeros pasos (no tiene perfil).
+  Future<bool> necesitaPrimerosPasos() async => await perfil() == null;
+
+  /// Guarda Primeros pasos (ENT-126) en UNA transacción: perfil, medición de
+  /// hoy, equipo y, si los dio, fecha de nacimiento y sexo. Sin internet; el
+  /// motor de sincronización lo sube después.
+  Future<void> guardarPrimerosPasos(RespuestasPrimerosPasos r) async {
+    final error = ValidarPerfil.minutosPorSesion(r.minutosPorSesion) ?? ValidarPerfil.sexo(r.sexo);
+    if (error != null) throw ArgumentError(error);
+    final bd = _bd;
+    if (bd is! Database) throw StateError('guardarPrimerosPasos necesita la base, no una transacción.');
+    await bd.transaction((txn) async {
+      final enTxn = PerfilRepositorio(txn, _idUsuario);
+      await enTxn.guardarPerfil(PerfilEntrenamiento(
+        objetivo: r.objetivo,
+        nivel: r.nivel,
+        diasPorSemana: r.diasPorSemana,
+        notasLesiones: r.notasLesiones,
+        minutosPorSesion: r.minutosPorSesion,
+      ));
+      await enTxn.agregarMedicion(
+        pesoKg: r.pesoKg,
+        estaturaCm: r.estaturaCm,
+        porcentajeGrasa: r.porcentajeGrasa,
+      );
+      final todo = await enTxn.equipo();
+      final quiero = r.equipoAGuardar(todo.map((e) => e.idEquipo));
+      for (final e in todo) {
+        if (e.loTiene != quiero.contains(e.idEquipo)) {
+          await enTxn.cambiarEquipo(e.idEquipo, loTiene: quiero.contains(e.idEquipo));
+        }
+      }
+      final datosUsuario = <String, Object?>{
+        if (r.fechaNacimiento != null) 'fecha_nacimiento': r.fechaNacimiento,
+        if (r.sexo != null) 'sexo': r.sexo,
+      };
+      if (datosUsuario.isNotEmpty) {
+        await EscrituraLocal(txn).actualizar(
+          'usuario',
+          datosUsuario,
+          where: 'id_usuario = ? AND eliminado = 0',
+          whereArgs: [_idUsuario],
+        );
+      }
+    });
   }
 
   /// Guarda el perfil (1 a 1 con el usuario): lo actualiza si existe o lo crea.
   Future<void> guardarPerfil(PerfilEntrenamiento perfil) async {
     final error = ValidarPerfil.objetivo(perfil.objetivo) ??
         ValidarPerfil.nivel(perfil.nivel) ??
-        ValidarPerfil.diasPorSemana('${perfil.diasPorSemana}');
+        ValidarPerfil.diasPorSemana('${perfil.diasPorSemana}') ??
+        ValidarPerfil.minutosPorSesion(perfil.minutosPorSesion);
     if (error != null) throw ArgumentError(error);
 
     final notas = perfil.notasLesiones?.trim();
@@ -155,6 +285,7 @@ class PerfilRepositorio {
       'nivel_experiencia': perfil.nivel,
       'dias_por_semana': perfil.diasPorSemana,
       'notas_lesiones': (notas == null || notas.isEmpty) ? null : notas,
+      'minutos_por_sesion': perfil.minutosPorSesion,
     };
     final escritura = EscrituraLocal(_bd);
     final cambiadas = await escritura.actualizar(

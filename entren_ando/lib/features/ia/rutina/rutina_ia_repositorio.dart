@@ -159,6 +159,7 @@ class RutinaIaRepositorio {
         'objetivo': perfil.objetivo,
         'nivel_experiencia': perfil.nivel,
         'dias_por_semana': perfil.diasPorSemana,
+        'minutos_por_sesion': perfil.minutosPorSesion, // ENT-126
         'notas_lesiones': (notas == null || notas.isEmpty) ? null : notas,
       },
       'medicion': medicion == null

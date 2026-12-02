@@ -43,6 +43,8 @@ class _FormularioPerfilState extends ConsumerState<_FormularioPerfil> {
   final GlobalKey<FormState> _formulario = GlobalKey<FormState>();
   late String? _objetivo = widget.inicial?.objetivo;
   late String? _nivel = widget.inicial?.nivel;
+  // ENT-126: duración de la sesión (no se pierde al guardar).
+  late int _minutos = widget.inicial?.minutosPorSesion ?? 60;
   late final TextEditingController _dias =
       TextEditingController(text: widget.inicial?.diasPorSemana.toString() ?? '');
   late final TextEditingController _notas =
@@ -101,6 +103,7 @@ class _FormularioPerfilState extends ConsumerState<_FormularioPerfil> {
         nivel: _nivel!,
         diasPorSemana: int.parse(_dias.text.trim()),
         notasLesiones: _notas.text,
+        minutosPorSesion: _minutos,
       ));
       ref.invalidate(resumenPerfilProvider);
       if (mounted) context.pop();
@@ -151,6 +154,17 @@ class _FormularioPerfilState extends ConsumerState<_FormularioPerfil> {
                 icono: Icons.trending_up_rounded,
                 fin: _valor(context, nivelesPerfil[_nivel] ?? 'Elegir'),
                 alTocar: () => _elegir('Nivel', nivelesPerfil, _nivel, (v) => _nivel = v),
+              ),
+              FilaAjuste(
+                titulo: 'Duración',
+                icono: Icons.timer_outlined,
+                fin: _valor(context, duracionesSesion[_minutos] ?? '$_minutos minutos'),
+                alTocar: () => _elegir(
+                  'Duración de la sesión',
+                  {for (final d in duracionesSesion.entries) '${d.key}': d.value},
+                  '$_minutos',
+                  (v) => _minutos = int.parse(v),
+                ),
               ),
             ],
           ),

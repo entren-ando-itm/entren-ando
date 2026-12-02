@@ -51,6 +51,14 @@ Deno.test('El prompt lleva el catálogo por id y nombre oficial, sin datos perso
   assert(construirPrompt(entrada, [99]).includes('NO existen (99)'));
 });
 
+Deno.test('El prompt pide que la sesión quepa en los minutos del perfil (ENT-126)', () => {
+  const con = construirPrompt({ ...entrada, perfil: { ...entrada.perfil, minutos_por_sesion: 45 } });
+  assert(con.includes('Cada sesión debe caber en 45 minutos'));
+  // Sin el dato (app vieja) o fuera de rango, no se menciona.
+  assert(!construirPrompt(entrada).includes('debe caber'));
+  assert(!construirPrompt({ ...entrada, perfil: { ...entrada.perfil, minutos_por_sesion: 999 } }).includes('debe caber'));
+});
+
 Deno.test('Siempre devuelve 7 días y rellena los que faltan como descanso', () => {
   const { rutina } = normalizarRutina(JSON.parse(respuesta([{ id_ejercicio: 1, series: 4, reps: 8, peso_kg: 60, descanso_seg: 120, alternativas: [2] }])), validos);
   assertEquals(rutina.dias.map((d) => d.dia_semana), [1, 2, 3, 4, 5, 6, 7]);

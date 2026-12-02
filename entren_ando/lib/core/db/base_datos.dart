@@ -18,7 +18,9 @@ class BaseDatos {
 
   /// Versión del esquema. Súbela solo si cambia esquema.sql (con acuerdo
   /// del equipo) y agrega el cambio en [_migrar].
-  static const int version = 1;
+  /// * 1: esquema inicial (ENT-11).
+  /// * 2: `perfil_entrenamiento.minutos_por_sesion` (ENT-126, aprobado por el PO el 29 de nov).
+  static const int version = 2;
 
   static Database? _bd;
   static Future<Database>? _abriendo;
@@ -74,8 +76,22 @@ class BaseDatos {
     return bd;
   }
 
+  /// Sentencias para pasar de una versión a la siguiente. La llave es la
+  /// versión a la que se llega. Es pública para probarla contra esquema.sql.
+  static const Map<int, List<String>> migraciones = {
+    2: [
+      // ENT-126: duración de la sesión (15 a 240 minutos, 60 si no se dijo).
+      'ALTER TABLE perfil_entrenamiento ADD COLUMN minutos_por_sesion INTEGER NOT NULL DEFAULT 60 '
+          'CONSTRAINT ck_perfil_entrenamiento_minutos CHECK (minutos_por_sesion BETWEEN 15 AND 240)',
+    ],
+  };
+
   static Future<void> _migrar(Database bd, int anterior, int nueva) async {
-    // Aún no hay migraciones: la versión 1 es la primera.
+    for (var v = anterior + 1; v <= nueva; v++) {
+      for (final sentencia in migraciones[v] ?? const <String>[]) {
+        await bd.execute(sentencia);
+      }
+    }
   }
 
   /// Ejecuta un archivo .sql de los assets, sentencia por sentencia.

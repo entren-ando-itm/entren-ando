@@ -7,6 +7,8 @@ export interface Entrada {
     objetivo: string;
     nivel_experiencia: string;
     dias_por_semana: number;
+    /** Duración de la sesión en minutos (ENT-126). Opcional para apps viejas. */
+    minutos_por_sesion?: number | null;
     notas_lesiones?: string | null;
   };
   medicion?: { peso_kg: number; estatura_cm: number; porcentaje_grasa?: number | null } | null;
@@ -109,6 +111,9 @@ export const ESQUEMA_RESPUESTA = {
   required: ['nombre_ciclo', 'dias'],
 };
 
+/** Duración de la sesión válida (CHECK de perfil_entrenamiento: 15 a 240). */
+const minutosValidos = (m: unknown): m is number => Number.isInteger(m) && (m as number) >= 15 && (m as number) <= 240;
+
 /** Instrucción para Gemini. Solo datos necesarios, sin datos personales. */
 export function construirPrompt(e: Entrada, idsInvalidosPrevios: number[] = []): string {
   const m = e.medicion;
@@ -116,6 +121,10 @@ export function construirPrompt(e: Entrada, idsInvalidosPrevios: number[] = []):
     'Eres un entrenador de fuerza. Arma una rutina semanal (lunes a domingo) para esta persona.',
     `Objetivo: ${e.perfil.objetivo}. Nivel: ${e.perfil.nivel_experiencia}.`,
     `Días de entrenamiento por semana: ${e.perfil.dias_por_semana}. Los demás días son de descanso.`,
+    ...(minutosValidos(e.perfil.minutos_por_sesion)
+      ? [`Cada sesión debe caber en ${e.perfil.minutos_por_sesion} minutos, contando los descansos: ` +
+        'ajusta el número de ejercicios y de series a ese tiempo.']
+      : []),
     m ? `Peso: ${m.peso_kg} kg. Estatura: ${m.estatura_cm} cm.` +
       (m.porcentaje_grasa != null ? ` Grasa: ${m.porcentaje_grasa} %.` : '') : 'Sin medición.',
     e.perfil.notas_lesiones ? `Lesiones o molestias: ${e.perfil.notas_lesiones}` : 'Sin lesiones reportadas.',

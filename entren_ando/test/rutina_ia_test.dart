@@ -30,6 +30,7 @@ void main() {
     expect(texto, isNot(contains('@')));
     expect(entrada['perfil'], {
       'objetivo': 'fuerza', 'nivel_experiencia': 'intermedio', 'dias_por_semana': 4, 'notas_lesiones': null,
+      'minutos_por_sesion': 60, // ENT-126: 60 si no se dijo
     });
     expect(entrada['catalogo'], [{'id_ejercicio': 3, 'nombre_oficial': 'Peso muerto rumano'}]);
     expect((entrada['medicion'] as Map)['peso_kg'], 74.6);

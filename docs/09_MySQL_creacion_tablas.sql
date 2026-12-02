@@ -44,10 +44,12 @@ CREATE TABLE perfil_entrenamiento (
   nivel_experiencia        ENUM('principiante','intermedio','avanzado') NOT NULL,
   dias_por_semana          TINYINT UNSIGNED NOT NULL,
   notas_lesiones           TEXT NULL,
+  minutos_por_sesion       SMALLINT UNSIGNED NOT NULL DEFAULT 60 COMMENT 'Duración de la sesión en minutos (ENT-126)',
   CONSTRAINT pk_perfil_entrenamiento PRIMARY KEY (id_perfil),
   CONSTRAINT uk_perfil_entrenamiento_id_usuario UNIQUE (id_usuario),
   CONSTRAINT fk_perfil_entrenamiento_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT ck_perfil_entrenamiento_1 CHECK (dias_por_semana BETWEEN 1 AND 7)
+  CONSTRAINT ck_perfil_entrenamiento_1 CHECK (dias_por_semana BETWEEN 1 AND 7),
+  CONSTRAINT ck_perfil_entrenamiento_minutos CHECK (minutos_por_sesion BETWEEN 15 AND 240)
 ) ENGINE = InnoDB COMMENT = 'Objetivos y nivel del usuario (RF-01); 1 a 1 con usuario';
 
 -- Historial de medidas corporales (RF-01)
