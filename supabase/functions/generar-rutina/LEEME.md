@@ -37,6 +37,8 @@ del usuario, solo con `id_ejercicio` y `nombre_oficial`.
 | --- | --- |
 | 400 | Faltan datos del perfil |
 | 401 | Sin sesión |
+| 403 | Gratuito que ya tiene un ciclo o ya usó su rutina con IA (ENT-129); trae `codigo: "solo_premium"` y no se llama a Gemini |
+| 409 | La cuenta todavía no se sincroniza (no tiene fila en `usuario`); trae `codigo: "sin_sincronizar"` |
 | 429 | Se acabó la cuota de Gemini |
 | 500 | Falta configurar la llave |
 | 502 | Gemini respondió algo que no se pudo leer |
@@ -51,7 +53,7 @@ del usuario, solo con `id_ejercicio` y `nombre_oficial`.
 * Cada llamada crea una fila en `solicitud_ia` (`tipo = 'rutina'`): pasa de `pendiente` a
   `completada` o `fallida`. Se escribe con la llave de servicio porque la app no puede (RLS,
   decisión 7).
-* Gemini tiene 13 s por intento para que todo quepa en los 30 s que espera la app.
+* Gemini piensa poco (`thinkingLevel: low`) y sus intentos comparten 27 s, para que todo quepa en los 30 s que espera la app.
 
 ## Publicarla (lo hace quien tenga acceso al proyecto de Supabase)
 
@@ -59,7 +61,7 @@ Las llaves se escriben **en tu terminal**, nunca en el chat ni en el código.
 
 1. Instala la CLI con `npm i -g supabase` (o con Scoop) e inicia sesión con `supabase login`.
 2. Pon la llave de Gemini como secreto (ENT-28): `supabase secrets set GEMINI_API_KEY=<tu llave> --project-ref <ref>`.
-   * Opcional: `GEMINI_MODELO` para cambiar de modelo. Por defecto usa `gemini-2.5-flash`.
+   * Opcional: `GEMINI_MODELO` para cambiar de modelo. Por defecto usa `gemini-3.5-flash-lite` (el más rápido).
 3. Publica: `supabase functions deploy generar-rutina --project-ref <ref>`.
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` ya los pone Supabase en la

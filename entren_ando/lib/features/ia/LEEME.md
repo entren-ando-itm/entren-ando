@@ -1,6 +1,6 @@
 # features/ia
 
-Dueño: Axel. Historias: ENT-57 (función de IA en Supabase), ENT-58 (generar la rutina inicial),
+Dueño: Pablo desde el Sprint 4 (antes Axel). Historias: ENT-57 (función de IA en Supabase), ENT-58 (generar la rutina inicial),
 ENT-68 (feedback periódico) y ENT-69 (pantalla de mensajes).
 
 La app nunca llama a la IA directamente: siempre pasa por una función de Supabase, que guarda
@@ -20,3 +20,14 @@ la llave de Gemini. Sin red, estas pantallas se desactivan (RNF-02).
 * Necesita una sesión de Supabase. Con el demo sin `DEMO_PASSWORD` muestra un error claro y
   ofrece crear la rutina a mano.
 * En pruebas se cambia la IA con `servicioRutinaIaProvider` o `rutinaIaRepositorioProvider`.
+
+## feedback/ (ENT-69, ENT-115, ENT-116)
+
+| Archivo | Para qué |
+| --- | --- |
+| `feedback_repositorio.dart` | Lee `feedback_ia` de la base local (del más nuevo al más viejo), marca `leido` con `EscrituraLocal` y llama a `generar-feedback` con `{"ahora": true}` (`ServicioFeedbackIa`) |
+| `pantalla_feedback.dart` | Perfil → Mensajes de la IA (`/perfil/feedback`): lista con "Sin leer" y "Estancamiento", hoja con el mensaje completo y "Generar feedback ahora" con `BotonConRed` |
+
+* Los mensajes los crea el servidor (ENT-68) y bajan con la sincronización; la app solo sube `leido`.
+* "Generar feedback ahora" llama a la función y después sincroniza para bajar el mensaje nuevo. Máximo 3 al día (lo revisa el servidor).
+* `feedbacksSinLeerProvider` da cuántos faltan por leer (lo usa la fila de Perfil; ENT-66 puede usarlo para la notificación).

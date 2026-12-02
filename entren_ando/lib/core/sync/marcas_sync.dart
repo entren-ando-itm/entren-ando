@@ -51,6 +51,16 @@ class MarcasSync {
     }
   }
 
+  /// Borra las marcas de todos los usuarios. Se llama cuando la base local se
+  /// crea de nuevo: sin esto, la siguiente sincronización solo bajaba lo
+  /// cambiado después de la marca vieja y la base quedaba incompleta.
+  static Future<void> borrarTodas() async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final llave in prefs.getKeys().where((k) => k.startsWith('entren_ando.sync.')).toList()) {
+      await prefs.remove(llave);
+    }
+  }
+
   Future<void> guardarSincronizacion(String idUsuario, DateTime cuando) =>
       _prefs.setString(_llave(idUsuario, 'ultima'), cuando.toUtc().toIso8601String());
 }
