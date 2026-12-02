@@ -138,6 +138,10 @@ Cosas detectadas que todavía no se arreglan. Quien la resuelva, la tacha (~~as�
   `ORDER BY fecha_inicio DESC, creado_en DESC`). Con el plan Gratuito no se nota.
 * **Borrar los datos al cerrar sesión (para ENT-53, Ángel / Pablo).** ENT-43 lo pide, pero se activa
   cuando exista la bajada desde la nube (decisión 16).
+* **Encender el código del correo en Supabase (ENT-122, para Pablo).** Authentication → Email
+  Templates → "Confirm signup": usar `{{ .Token }}` en lugar de `{{ .ConfirmationURL }}`, y volver a
+  encender "Confirm email". Sin eso la app nunca pide el código (entra directo, como hoy). El correo
+  gratuito de Supabase manda pocos por hora: para la entrega, SMTP propio o avisarlo en la demo.
 
 ---
 
@@ -453,6 +457,17 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   Pendiente: zona horaria de CDMX y UPDATE de `feedback_ia` (ver "Pendientes técnicos").
 
 ### Axel · perfil, catálogo, rutinas e IA (`lib/features/perfil`, `lib/features/rutinas`, `lib/features/ia`)
+
+* **2026-12-01 · ENT-122 · Axel · PR #(pendiente)**
+  Qué: pantalla "Confirma tu correo" (`/confirmar-correo`, sin sesión): código de 6 números,
+  "Reenviar código" con 60 s de espera y "Usar otro correo". `Cuenta.confirmarCorreo` (verifyOTP
+  signup) abre la sesión igual que iniciar sesión; `Cuenta.reenviarCodigo` (resend). Crear cuenta y
+  entrar con un correo sin confirmar devuelven `ResultadoCuenta.confirmar(correo)` y la pantalla
+  abre la del código. El correo va como `extra` de go_router, no en la ruta.
+  Por qué / decisión: Supabase da el mismo error si el código está mal o venció, así que hay un solo
+  mensaje (`MensajesCuenta.codigoIncorrecto`).
+  Para el siguiente: toca `lib/features/cuenta` y `app.dart` (Pablo). Falta configurar Supabase
+  (ver "Pendientes técnicos"); hasta entonces todo sigue como antes. Pantalla nueva sin PNG.
 
 * **2026-11-24 · ENT-58 (ENT-102, ENT-103) · Axel · PR #24**
   Qué: Mis ciclos → "Generar con IA" (con `BotonConRed`): llama a `generar-rutina` (ENT-57) con el

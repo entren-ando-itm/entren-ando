@@ -51,6 +51,19 @@ class ValidarCuenta {
     return null;
   }
 
+  /// ENT-122: el código que llega al correo son 6 números.
+  static const int largoCodigo = 6;
+
+  static String? codigo(String? texto) {
+    final limpio = limpiarCodigo(texto);
+    if (limpio.isEmpty) return 'Escribe el código que te llegó';
+    if (!RegExp('^[0-9]{$largoCodigo}\$').hasMatch(limpio)) return 'El código son $largoCodigo números';
+    return null;
+  }
+
+  /// Sin espacios (el teclado o el portapapeles a veces los agregan).
+  static String limpiarCodigo(String? texto) => (texto ?? '').replaceAll(RegExp(r'\s'), '');
+
   /// Sin espacios a los lados y en minúsculas, como lo guarda Supabase.
   static String limpiarCorreo(String? texto) => (texto ?? '').trim().toLowerCase();
 }
@@ -78,9 +91,14 @@ class MensajesCuenta {
   static const String sinSupabase =
       'Falta conectar la app con Supabase (archivo .env). En modo de prueba puedes entrar como demo.';
   static const String correoSinConfirmar =
-      'Confirma tu correo con el enlace que te enviamos y vuelve a intentar.';
+      'Tu correo todavía no está confirmado. Escribe el código que te enviamos.';
   static const String confirmaTuCorreo =
-      'Te enviamos un correo para confirmar tu cuenta. Después inicia sesión.';
+      'Te enviamos un código de 6 números a tu correo para confirmar tu cuenta.';
+  static const String codigoIncorrecto =
+      'El código no es correcto o ya venció. Revísalo o pide otro.';
+  static const String codigoReenviado = 'Te enviamos un código nuevo. Revisa también la carpeta de spam.';
+  static const String sinRedCodigo =
+      'Sin conexión. Necesitas internet para confirmar tu correo; tu código sigue sirviendo un rato.';
   static const String correoEnUso = 'No se pudo crear la cuenta con ese correo. Si ya tienes una, inicia sesión.';
   static const String contrasenaDebil = 'Esa contraseña no se puede usar. Prueba con una más larga.';
   static const String eliminarSinRed =
