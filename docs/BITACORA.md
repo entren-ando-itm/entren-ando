@@ -119,6 +119,8 @@ Lo que ya se acordó. La IA no debe proponer lo contrario sin hablarlo en el dai
 18. **Bajar cambios (ENT-53):** por tabla, desde la última marca (`actualizado_en`, en
     shared_preferences); en conflicto gana el más reciente; una vez al día se revisa todo, porque un
     cambio hecho sin red llega a la nube con su hora vieja.
+19. **Cumplimiento del mes (ENT-71):** un día parcial cuenta como medio día:
+    (completos + ½ parciales) ÷ días que tocaba entrenar. Descansos y hoy sin registro no cuentan.
 
 ---
 
@@ -222,6 +224,7 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 | `resumenPerfilProvider`, `perfilRepositorioProvider` | `lib/features/perfil/perfil_repositorio.dart` | Objetivo, nivel, días por semana, última medición y equipo (lo necesita la IA, ENT-58) |
 | `diaDeHoyProvider` (`DiaDeHoy`, `EjercicioDelDia`) | `lib/features/entrenamiento/hoy_repositorio.dart` | Rutina de hoy con alias, descanso y avance; también los días que vienen |
 | `TemporizadorFlotante`, `temporizadorProvider` | `lib/features/entrenamiento/temporizador/` | Descanso o trabajo con hora de fin (lo usa ENT-49) |
+| `resumenMesProvider`, `calcularResumen` | `lib/features/calendario/resumen_mes.dart` | Cumplimiento, volumen y top 3 de progreso del mes (la IA puede usarlo en el feedback) |
 | `diasDeAntiguedad`, `sePuedeEditar` | `lib/features/calendario/override/antiguedad.dart` | Regla de los 30 días (RF-10) para cualquier pantalla que edite días pasados |
 | `mesCalendarioProvider`, `detalleDiaProvider`, `colorearMes` | `lib/features/calendario/` | Colores del mes y detalle de un día (lo usan ENT-70 y ENT-71) |
 | `BitacoraRepositorio`, `ejercicioBitacoraProvider`, `sesionDeHoyProvider` | `lib/features/entrenamiento/bitacora/` | Series de hoy de un ejercicio (guardar, quitar y precarga), terminar ejercicio, estado y comentario de la sesión, alternativas y "Cambiar solo hoy" (`alternativasProvider`, `sustituir`); ruta `/hoy/ejercicio/:idProgramado` |
@@ -537,6 +540,18 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   Para el siguiente: usa `CatalogoRepositorio.nombreVisible` y `joinAlias` para mostrar nombres.
 
 ### Paola · entrenamiento del día y calendario (`lib/features/entrenamiento`, `lib/features/calendario`)
+
+* **2026-11-25 · ENT-71 (ENT-119, ENT-120) · Paola · PR #31**
+  Qué: debajo del calendario, "Resumen del mes": cumplimiento (%), volumen levantado (kg) y los 3
+  ejercicios con más progreso. Los días por color ya están en la leyenda.
+  Por qué / decisión: cumplimiento = (completos + ½ parciales) ÷ días que tocaba entrenar (decisión 19);
+  hoy no cuenta mientras siga sin registro. Progreso = el peso más alto de la primera sesión del mes
+  contra el de la última ("60 → 70 kg"); sin peso, lo mismo con repeticiones ("8 → 12 reps"); se
+  ordena por mejora relativa. Solo cuentan las series con `completada_en`, igual que `generar-feedback`
+  (ENT-68). Una sola consulta (`consultaSeriesDelMes`) y la función pura `calcularResumen` (pruebas en
+  `test/resumen_mes_test.dart`).
+  Para el siguiente: el resumen no está en `docs/pantallas/`; se armó con `TarjetaDato`, `Tarjeta` y
+  `Pastilla` (Pablo lo agrega al lienzo).
 
 * **2026-11-25 · ENT-70 (ENT-117, ENT-118) · Paola · PR #30**
   Qué: en la hoja de un día pasado de los últimos 30: si está gris, "Forzar a completado" crea la
