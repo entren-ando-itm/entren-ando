@@ -31,3 +31,12 @@ la llave de Gemini. Sin red, estas pantallas se desactivan (RNF-02).
 * Los mensajes los crea el servidor (ENT-68) y bajan con la sincronización; la app solo sube `leido`.
 * "Generar feedback ahora" llama a la función y después sincroniza para bajar el mensaje nuevo. Máximo 3 al día (lo revisa el servidor).
 * `feedbacksSinLeerProvider` da cuántos faltan por leer (lo usa la fila de Perfil; ENT-66 puede usarlo para la notificación).
+
+## Aviso de feedback nuevo (ENT-66)
+
+`feedback/aviso_feedback.dart`: al terminar cada sincronización (app abierta o en segundo plano)
+`AvisoFeedback.revisar` busca feedback sin leer que no se hayan avisado y muestra una sola
+notificación ("Ya está tu feedback semanal/mensual"). Los ids avisados se guardan por usuario en
+shared_preferences. Al tocarla abre `/perfil/feedback`. Si otra parte de la app inicializa
+`flutter_local_notifications`, debe pasar `onDidReceiveNotificationResponse:
+AvisoFeedback.alTocarNotificacion` para no perder los toques.

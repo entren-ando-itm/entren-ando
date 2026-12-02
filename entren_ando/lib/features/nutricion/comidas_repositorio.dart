@@ -202,6 +202,39 @@ class ComidasRepositorio {
     return id!;
   }
 
+  /// Anota en el celular el escaneo que ya contó el servidor (ENT-111), para
+  /// que el contador del día se actualice aunque el usuario no guarde la
+  /// comida. Usa el mismo `id_solicitud` que creó `escanear-comida`, como la
+  /// rutina con IA (ENT-58, decisión 13). Si ya existe no hace nada.
+  Future<void> anotarEscaneo(String idUsuario, String idSolicitud) => _anotarEscaneo(_bd, idUsuario, idSolicitud);
+
+  static Future<void> _anotarEscaneo(DatabaseExecutor bd, String idUsuario, String idSolicitud) async {
+    final existe = await bd.rawQuery('SELECT 1 FROM solicitud_ia WHERE id_solicitud = ?', [idSolicitud]);
+    if (existe.isNotEmpty) return;
+    await EscrituraLocal(bd).insertar('solicitud_ia', {
+      'id_solicitud': idSolicitud,
+      'id_usuario': idUsuario,
+      'tipo': 'escaneo',
+      'estado': 'completada',
+    });
+  }
+
+  /// Guarda una comida escaneada con IA (ENT-111), ya corregida por el
+  /// usuario, con `origen = 'ia'` y su `id_solicitud`. Devuelve su id.
+  Future<String> agregarEscaneada(String idUsuario, DatosComida datos, String idSolicitud) {
+    return _bd.transaction((txn) async {
+      await _anotarEscaneo(txn, idUsuario, idSolicitud);
+      final id = await EscrituraLocal(txn).insertar('registro_comida', {
+        ...datos.aFila(),
+        'id_usuario': idUsuario,
+        'id_solicitud': idSolicitud,
+        'fecha_hora': Fechas.ahoraIso(),
+        'origen': 'ia',
+      });
+      return id!;
+    });
+  }
+
   /// Cambia la descripción, calorías y macros. La hora y el origen no cambian.
   Future<void> editar(String idUsuario, String idComida, DatosComida datos) {
     return EscrituraLocal(_bd).actualizar(

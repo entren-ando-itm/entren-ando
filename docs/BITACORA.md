@@ -119,6 +119,8 @@ Lo que ya se acordó. La IA no debe proponer lo contrario sin hablarlo en el dai
 18. **Bajar cambios (ENT-53):** por tabla, desde la última marca (`actualizado_en`, en
     shared_preferences); en conflicto gana el más reciente; una vez al día se revisa todo, porque un
     cambio hecho sin red llega a la nube con su hora vieja.
+19. **Cumplimiento del mes (ENT-71):** un día parcial cuenta como medio día:
+    (completos + ½ parciales) ÷ días que tocaba entrenar. Descansos y hoy sin registro no cuentan.
 
 ---
 
@@ -191,6 +193,11 @@ Problemas que ya le pasaron a alguien, con su solución.
 
 ## Contratos entre módulos
 
+* **`escanear-comida` (Pablo, ENT-109) → pestaña Comidas (Ángel, ENT-110/111):** función de
+  Supabase que recibe `{imagen_base64, mime, texto?}` y devuelve `{id_solicitud, descripcion,
+  calorias, proteinas_g, carbohidratos_g, grasas_g, restantes}`. Cuenta la cuota de RN-02 en el
+  servidor (429 `limite_escaneos`). Detalle y errores en `supabase/functions/escanear-comida/LEEME.md`.
+
 Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 
 | Qué | Dónde | Para qué |
@@ -210,12 +217,15 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 | Edge Function `premium-prueba` | `supabase/functions/premium-prueba/` | ENT-93 activa Premium para la cuenta autenticada. Devuelve `id_plan`, `id_suscripcion` y `fecha_expiracion` para ENT-94. |
 | `sincronizacionProvider` y `.notifier.sincronizar()` | `lib/core/sync/sincronizacion.dart` | Estado de la sincronización (`ultimaVez`, `bajadas`, `descartadas`) y sincronizar ya: sube y baja (ENT-54) |
 | `MarcasSync` | `lib/core/sync/marcas_sync.dart` | Hora de la última sincronización por usuario (también la de segundo plano) |
+| `cuotaEscaneosProvider` | `lib/features/nutricion/escaneo_comida.dart` | Escaneos con IA de hoy contra `plan.max_escaneos_dia` (`usados`, `maximo`, `agotada`, `texto`) para mostrar el límite de RN-02 |
 | `IconoSincronizacion` | `lib/features/nube/indicador_sync.dart` | Icono pequeño con el estado del respaldo (ENT-54) |
 | `AvisoSinRed` | ya puesto en `lib/app.dart` | No lo agregues en tus pantallas |
 | `CatalogoRepositorio.nombreVisible` y `joinAlias` | `lib/features/perfil/catalogo/catalogo_repositorio.dart` | Nombre del ejercicio con el alias del usuario (lo necesitan ENT-39 y ENT-49) |
 | `resumenPerfilProvider`, `perfilRepositorioProvider` | `lib/features/perfil/perfil_repositorio.dart` | Objetivo, nivel, días por semana, última medición y equipo (lo necesita la IA, ENT-58) |
 | `diaDeHoyProvider` (`DiaDeHoy`, `EjercicioDelDia`) | `lib/features/entrenamiento/hoy_repositorio.dart` | Rutina de hoy con alias, descanso y avance; también los días que vienen |
 | `TemporizadorFlotante`, `temporizadorProvider` | `lib/features/entrenamiento/temporizador/` | Descanso o trabajo con hora de fin (lo usa ENT-49) |
+| `resumenMesProvider`, `calcularResumen` | `lib/features/calendario/resumen_mes.dart` | Cumplimiento, volumen y top 3 de progreso del mes (la IA puede usarlo en el feedback) |
+| `diasDeAntiguedad`, `sePuedeEditar` | `lib/features/calendario/override/antiguedad.dart` | Regla de los 30 días (RF-10) para cualquier pantalla que edite días pasados |
 | `mesCalendarioProvider`, `detalleDiaProvider`, `colorearMes` | `lib/features/calendario/` | Colores del mes y detalle de un día (lo usan ENT-70 y ENT-71) |
 | `BitacoraRepositorio`, `ejercicioBitacoraProvider`, `sesionDeHoyProvider` | `lib/features/entrenamiento/bitacora/` | Series de hoy de un ejercicio (guardar, quitar y precarga), terminar ejercicio, estado y comentario de la sesión, alternativas y "Cambiar solo hoy" (`alternativasProvider`, `sustituir`); ruta `/hoy/ejercicio/:idProgramado` |
 | Rutas `/perfil/catalogo`, `/perfil/editar`, `/perfil/mediciones`, `/perfil/equipo` | `lib/app.dart` | Abrir esas pantallas con `context.push(...)` |
@@ -225,6 +235,7 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 | Edge Function `generar-rutina` (`logica.ts`: `MENSAJES`, `ErrorRutina`, `extraerJson`) | `supabase/functions/generar-rutina/` | Rutina semanal con IA; el patrón (JWT, `solicitud_ia` con llave de servicio, errores en español) sirve para ENT-65 y ENT-68 |
 | `RutinasRepositorio.crearCicloCompleto` (`DiaNuevo`, `EjercicioNuevo`) | `lib/features/rutinas/rutinas_repositorio.dart` | Crear un ciclo con sus 7 días, ejercicios y alternativas en una transacción, con el límite RN-01 |
 | `servicioRutinaIaProvider` (`ServicioRutinaIa`) | `lib/features/ia/rutina/rutina_ia_repositorio.dart` | Llamar a una Edge Function con la sesión, espera de 30 s y error en español (patrón para ENT-65 y ENT-68) |
+| `AvisoFeedback.alTocarNotificacion` | `lib/features/ia/feedback/aviso_feedback.dart` | Función única para los toques de notificaciones: abre la ruta del `payload`. Toda notificación nueva debe pasarla en `initialize` (ENT-66) |
 
 ---
 
@@ -233,6 +244,21 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
+
+* **2026-12-01 · ENT-109 · Pablo · PR #37**
+  Qué: Edge Function `escanear-comida`: valida JWT y foto (JPEG/PNG/WebP, menos de 1 MB), revisa la
+  cuota del día contra `plan.max_escaneos_dia` desde la medianoche de Ciudad de México, manda la foto
+  a Gemini (JSON con descripción, calorías y macros) y registra `solicitud_ia` tipo `escaneo`. Si no
+  es comida o falla, queda `fallida` y no cuenta. La foto no se guarda.
+  Por qué / decisión (PO, 1/12): las funciones de IA son de Pablo; Ángel hace cámara y pantalla.
+  Para el siguiente: publicar con `supabase functions deploy escanear-comida`; pruebas con
+  `deno test supabase/functions/escanear-comida`.
+
+* **2026-11-30 · ENT-131 · Pablo · PR #38**
+  Qué: tarjeta "¿Tu comida alcanza?" en Mensajes de la IA (`comida_alcanza.dart`): promedio diario
+  de proteína y calorías (7 días Premium, 30 Gratuito) contra lo que necesitas, con la misma fórmula
+  que `estimarNecesidades` del servidor. Si falta peso/estatura o comidas, dice qué registrar.
+  Para el siguiente: si cambias la fórmula, cámbiala también en `generar-feedback/logica.ts`.
 
 * **2026-11-30 · ENT-69 (ENT-115, ENT-116) · Pablo · PR #35**
   Qué: Perfil → "Mensajes de la IA" (`/perfil/feedback`): lista del más nuevo al más viejo con tipo y
@@ -388,6 +414,19 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   Para el siguiente: al cierre se completan los puntos del Sprint 4, los burndown y la retrospectiva
   final; Pablo lo usa para el PDF (ENT-63).
 
+* **2026-12-01 · ENT-65 (ENT-110, ENT-111) · Ángel · PR #41**
+  Qué: escaneo de comida con IA en la pestaña Comidas. "Escanear con cámara" abre una hoja con nota
+  opcional y "Tomar foto"; la foto se comprime con `image_picker` (1280 px, calidad 70, menos de
+  1 MB), se manda a `escanear-comida` (ENT-109, Pablo) y se borra. Con la respuesta se abre "Revisa
+  el escaneo" para corregir y se guarda con `origen = 'ia'` e `id_solicitud`. Debajo de los botones,
+  "Escaneos con IA hoy: 1 de 3 · plan Gratuito". Con el límite alcanzado (o 429) ofrece Registrar a
+  mano o Ver Premium; sin red el botón se desactiva con su aviso.
+  Por qué / decisión: la cuota la decide el servidor; el celular solo la muestra. Al recibir el 200
+  se anota la `solicitud_ia` con el mismo id (como ENT-58), así el contador baja aunque no se guarde
+  la comida. Paquete nuevo: `image_picker` (pedido en la historia).
+  Para el siguiente: depende del PR #37 (función `escanear-comida`). Corre `flutter pub get` por el
+  paquete nuevo.
+
 * **2026-11-23 · ENT-56 · Ángel · PR #22**
   Qué: `docs/reportes/sprint3.md`, corte al 23 de noviembre (día 1): estado y puntos de cada historia
   (28 comprometidos, 7 en revisión) e impedimentos.
@@ -461,6 +500,17 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Axel · perfil, catálogo, rutinas e IA (`lib/features/perfil`, `lib/features/rutinas`, `lib/features/ia`)
 
+* **2026-12-02 · ENT-66 (ENT-112) · Axel · PR #40**
+  Qué: notificación local "Ya está tu feedback semanal/mensual" cuando la sincronización baja un
+  `feedback_ia` sin leer (`lib/features/ia/feedback/aviso_feedback.dart`). Una sola aunque lleguen
+  varios; los ids avisados se guardan por usuario en shared_preferences, así nunca se repite. Al
+  tocarla abre `/perfil/feedback`, también con la app cerrada. Canal propio "Feedback de la IA".
+  Por qué / decisión: se revisa al terminar la sincronización (una línea en `sincronizacion.dart` y
+  en `segundo_plano.dart`, de Ángel), no dentro de `bajarCambios`, para no tocar el motor. El
+  paquete de notificaciones guarda una sola función para los toques: `notificacion_temporizador.dart`
+  (Paola) ahora pasa `AvisoFeedback.alTocarNotificacion`; quien agregue otra notificación debe usarla.
+  Para el siguiente: el permiso de notificaciones se pide al abrir la app con sesión (`main.dart`).
+
 * **2026-11-24 · ENT-58 (ENT-102, ENT-103) · Axel · PR #24**
   Qué: Mis ciclos → "Generar con IA" (con `BotonConRed`): llama a `generar-rutina` (ENT-57) con el
   perfil, la última medición, el equipo y el catálogo (peso corporal + equipo del usuario, solo id y
@@ -509,6 +559,34 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   Para el siguiente: usa `CatalogoRepositorio.nombreVisible` y `joinAlias` para mostrar nombres.
 
 ### Paola · entrenamiento del día y calendario (`lib/features/entrenamiento`, `lib/features/calendario`)
+
+* **2026-11-25 · ENT-71 (ENT-119, ENT-120) · Paola · PR #31**
+  Qué: debajo del calendario, "Resumen del mes": cumplimiento (%), volumen levantado (kg) y los 3
+  ejercicios con más progreso. Los días por color ya están en la leyenda.
+  Por qué / decisión: cumplimiento = (completos + ½ parciales) ÷ días que tocaba entrenar (decisión 19);
+  hoy no cuenta mientras siga sin registro. Progreso = el peso más alto de la primera sesión del mes
+  contra el de la última ("60 → 70 kg"); sin peso, lo mismo con repeticiones ("8 → 12 reps"); se
+  ordena por mejora relativa. Solo cuentan las series con `completada_en`, igual que `generar-feedback`
+  (ENT-68). Una sola consulta (`consultaSeriesDelMes`) y la función pura `calcularResumen` (pruebas en
+  `test/resumen_mes_test.dart`).
+  Para el siguiente: el resumen no está en `docs/pantallas/`; se armó con `TarjetaDato`, `Tarjeta` y
+  `Pastilla` (Pablo lo agrega al lienzo).
+
+* **2026-11-25 · ENT-70 (ENT-117, ENT-118) · Paola · PR #30**
+  Qué: en la hoja de un día pasado de los últimos 30: si está gris, "Forzar a completado" crea la
+  sesión con `es_override = 1` y estado 'completa', copiando ejercicios y series de la última sesión
+  del mismo día de la rutina y completando con los objetivos las series que falten (o solo los
+  objetivos si no hay sesión previa); si está verde o naranja, un selector lo pasa a Completo o
+  Parcial en la misma sesión (`es_override = 1`, sin borrar series). El día cambia de color al
+  instante (`refrescarSesionDeHoy`). Con más de 30 días, hoy o días futuros no hay override.
+  Por qué / decisión: la regla de los 30 días vive en `diasDeAntiguedad` / `sePuedeEditar`
+  (`lib/features/calendario/override/antiguedad.dart`, días naturales, hora de Ciudad de México,
+  decisión 17); el override además pide al menos 1 día (`puedeOverride`), así `sePuedeEditar` sigue
+  sirviendo a la bitácora para hoy. Solo se fuerza un día dentro de `fecha_inicio`/`fecha_fin` del
+  ciclo. Las series forzadas llevan `completada_en` para que las cuenten el feedback (ENT-68) y el
+  resumen (ENT-71). `comentario` queda para el usuario. Pruebas en `test/antiguedad_test.dart` y
+  `test/override_test.dart`.
+  Para el siguiente: si otro módulo necesita saber si un día se puede editar, usa `sePuedeEditar`.
 
 * **2026-11-25 · ENT-60 (ENT-106, ENT-107, ENT-108) · Paola · PR #27**
   Qué: pestaña Calendario con el mes completo (`04_calendario.png`): verde, naranja, azul y gris; hoy

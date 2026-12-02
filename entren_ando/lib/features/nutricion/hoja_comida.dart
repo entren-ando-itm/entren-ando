@@ -4,21 +4,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/db/usuario_actual.dart';
 import '../../core/diseno.dart';
 import 'comidas_repositorio.dart';
+import 'escaneo_comida.dart';
 
 /// Abre la hoja para registrar una comida a mano o, si pasas [comida],
-/// para editarla o borrarla (ENT-82). Funciona igual sin internet.
-Future<void> mostrarHojaComida(BuildContext context, {Comida? comida}) {
+/// para editarla o borrarla (ENT-82). Con [escaneo] abre la vista para
+/// corregir lo que calculó la IA antes de guardar (ENT-111). Guardar funciona
+/// igual sin internet.
+Future<void> mostrarHojaComida(BuildContext context, {Comida? comida, ResultadoEscaneo? escaneo}) {
   return mostrarHojaInferior<void>(
     context: context,
-    constructor: (_) => HojaComida(comida: comida),
+    constructor: (_) => HojaComida(comida: comida, escaneo: escaneo),
   );
 }
 
 class HojaComida extends ConsumerStatefulWidget {
-  const HojaComida({super.key, this.comida});
+  const HojaComida({super.key, this.comida, this.escaneo});
 
   /// null = registrar una nueva.
   final Comida? comida;
+
+  /// Lo que devolvió la IA; se guarda con origen 'ia' (ENT-111).
+  final ResultadoEscaneo? escaneo;
 
   @override
   ConsumerState<HojaComida> createState() => _HojaComidaState();
@@ -39,16 +45,18 @@ class _HojaComidaState extends ConsumerState<HojaComida> {
   String? _error;
 
   bool get _editando => widget.comida != null;
+  bool get _escaneada => widget.escaneo != null;
 
   @override
   void initState() {
     super.initState();
     final c = widget.comida;
-    _descripcion = TextEditingController(text: c?.descripcion ?? '');
-    _calorias = TextEditingController(text: c == null ? '' : '${c.calorias}');
-    _proteinas = TextEditingController(text: _gramos(c?.proteinas));
-    _carbohidratos = TextEditingController(text: _gramos(c?.carbohidratos));
-    _grasas = TextEditingController(text: _gramos(c?.grasas));
+    final ia = widget.escaneo;
+    _descripcion = TextEditingController(text: c?.descripcion ?? ia?.descripcion ?? '');
+    _calorias = TextEditingController(text: c != null ? '${c.calorias}' : (ia != null ? '${ia.calorias}' : ''));
+    _proteinas = TextEditingController(text: _gramos(c?.proteinas ?? ia?.proteinas));
+    _carbohidratos = TextEditingController(text: _gramos(c?.carbohidratos ?? ia?.carbohidratos));
+    _grasas = TextEditingController(text: _gramos(c?.grasas ?? ia?.grasas));
   }
 
   @override
@@ -80,6 +88,8 @@ class _HojaComidaState extends ConsumerState<HojaComida> {
     await _ejecutar((repositorio) async {
       if (_editando) {
         await repositorio.editar(idUsuario, widget.comida!.id, datos);
+      } else if (_escaneada) {
+        await repositorio.agregarEscaneada(idUsuario, datos, widget.escaneo!.idSolicitud);
       } else {
         await repositorio.agregar(idUsuario, datos);
       }
@@ -126,10 +136,16 @@ class _HojaComidaState extends ConsumerState<HojaComida> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           EncabezadoHoja(
-            titulo: _editando ? 'Editar comida' : 'Registrar comida',
+            titulo: _editando
+                ? 'Editar comida'
+                : _escaneada
+                    ? 'Revisa el escaneo'
+                    : 'Registrar comida',
             subtitulo: _editando
                 ? 'Registrada a las ${comida!.hora}${comida.porIa ? ' · escaneo con IA' : ''}'
-                : 'Se guarda en tu celular, aunque no tengas internet',
+                : _escaneada
+                    ? 'La IA lo calculó con tu foto; corrige lo que haga falta antes de guardar'
+                    : 'Se guarda en tu celular, aunque no tengas internet',
           ),
           const SizedBox(height: 20),
           CampoTexto(
