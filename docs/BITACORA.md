@@ -437,7 +437,7 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Axel · perfil, catálogo, rutinas e IA (`lib/features/perfil`, `lib/features/rutinas`, `lib/features/ia`)
 
-* **2026-12-01 · ENT-126 · Axel · PR #(pendiente)**
+* **2026-12-01 · ENT-126 · Axel · PR #36**
   Qué: Primeros pasos (`/primeros-pasos`): una pregunta por pantalla con `BarraProgreso`
   (objetivo, nivel, días, dónde entrenas y equipo de casa, peso y estatura, duración; opcionales
   grasa, lesiones, nacimiento y sexo) y al final "Generar mi rutina con IA" o "La armo yo". Se
