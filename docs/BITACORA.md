@@ -458,7 +458,7 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Axel · perfil, catálogo, rutinas e IA (`lib/features/perfil`, `lib/features/rutinas`, `lib/features/ia`)
 
-* **2026-12-01 · ENT-122 · Axel · PR #(pendiente)**
+* **2026-12-01 · ENT-122 · Axel · PR #39**
   Qué: pantalla "Confirma tu correo" (`/confirmar-correo`, sin sesión): código de 6 números,
   "Reenviar código" con 60 s de espera y "Usar otro correo". `Cuenta.confirmarCorreo` (verifyOTP
   signup) abre la sesión igual que iniciar sesión; `Cuenta.reenviarCodigo` (resend). Crear cuenta y
