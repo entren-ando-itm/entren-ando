@@ -215,6 +215,7 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 | Edge Function `premium-prueba` | `supabase/functions/premium-prueba/` | ENT-93 activa Premium para la cuenta autenticada. Devuelve `id_plan`, `id_suscripcion` y `fecha_expiracion` para ENT-94. |
 | `sincronizacionProvider` y `.notifier.sincronizar()` | `lib/core/sync/sincronizacion.dart` | Estado de la sincronización (`ultimaVez`, `bajadas`, `descartadas`) y sincronizar ya: sube y baja (ENT-54) |
 | `MarcasSync` | `lib/core/sync/marcas_sync.dart` | Hora de la última sincronización por usuario (también la de segundo plano) |
+| `cuotaEscaneosProvider` | `lib/features/nutricion/escaneo_comida.dart` | Escaneos con IA de hoy contra `plan.max_escaneos_dia` (`usados`, `maximo`, `agotada`, `texto`) para mostrar el límite de RN-02 |
 | `IconoSincronizacion` | `lib/features/nube/indicador_sync.dart` | Icono pequeño con el estado del respaldo (ENT-54) |
 | `AvisoSinRed` | ya puesto en `lib/app.dart` | No lo agregues en tus pantallas |
 | `CatalogoRepositorio.nombreVisible` y `joinAlias` | `lib/features/perfil/catalogo/catalogo_repositorio.dart` | Nombre del ejercicio con el alias del usuario (lo necesitan ENT-39 y ENT-49) |
@@ -400,6 +401,19 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   Por qué: que cada quien pueda trabajar su módulo sin esperar a los demás.
 
 ### Ángel · nube, red, sincronización y comidas (`supabase/`, `lib/core/conectividad`, `lib/core/sync`, `lib/features/nube`, `lib/features/nutricion`)
+
+* **2026-12-01 · ENT-65 (ENT-110, ENT-111) · Ángel · PR #41**
+  Qué: escaneo de comida con IA en la pestaña Comidas. "Escanear con cámara" abre una hoja con nota
+  opcional y "Tomar foto"; la foto se comprime con `image_picker` (1280 px, calidad 70, menos de
+  1 MB), se manda a `escanear-comida` (ENT-109, Pablo) y se borra. Con la respuesta se abre "Revisa
+  el escaneo" para corregir y se guarda con `origen = 'ia'` e `id_solicitud`. Debajo de los botones,
+  "Escaneos con IA hoy: 1 de 3 · plan Gratuito". Con el límite alcanzado (o 429) ofrece Registrar a
+  mano o Ver Premium; sin red el botón se desactiva con su aviso.
+  Por qué / decisión: la cuota la decide el servidor; el celular solo la muestra. Al recibir el 200
+  se anota la `solicitud_ia` con el mismo id (como ENT-58), así el contador baja aunque no se guarde
+  la comida. Paquete nuevo: `image_picker` (pedido en la historia).
+  Para el siguiente: depende del PR #37 (función `escanear-comida`). Corre `flutter pub get` por el
+  paquete nuevo.
 
 * **2026-11-23 · ENT-56 · Ángel · PR #22**
   Qué: `docs/reportes/sprint3.md`, corte al 23 de noviembre (día 1): estado y puntos de cada historia
