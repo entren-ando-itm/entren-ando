@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../sync/marcas_sync.dart';
 import 'datos_prueba.dart';
 import 'llave_cifrado.dart';
 import 'script_sql.dart';
@@ -24,9 +26,10 @@ class BaseDatos {
   static Future<Database>? _abriendo;
 
   /// La conexión única de la app.
-  static Future<Database> instancia() {
+  static Future<Database> instancia() async {
     final abierta = _bd;
-    if (abierta != null && abierta.isOpen) return Future.value(abierta);
+    if (abierta != null && await sigueAbierta(abierta)) return abierta;
+    _bd = null;
     return _abriendo ??= _abrir().then((bd) {
       _bd = bd;
       return bd;
@@ -56,6 +59,32 @@ class BaseDatos {
     }
   }
 
+  /// true si la conexión todavía responde. `isOpen` no basta: si Android
+  /// cerró la base desde otro lado (por ejemplo, la tarea en segundo plano),
+  /// Dart la sigue viendo abierta y falla con `database_closed`.
+  static Future<bool> sigueAbierta(Database bd) async {
+    if (!bd.isOpen) return false;
+    try {
+      await bd.rawQuery('SELECT 1');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Conexión aparte para la sincronización en segundo plano (ENT-53).
+  /// No comparte la de la app (`singleInstance: false`), así que cerrarla no
+  /// rompe la app, y si falla no borra nada. Ciérrala al terminar.
+  static Future<Database> abrirAparte() async {
+    final llave = await LlaveCifrado.obtener();
+    return openDatabase(
+      await ruta(),
+      password: llave,
+      singleInstance: false,
+      onConfigure: (bd) => bd.execute('PRAGMA foreign_keys = ON'),
+    );
+  }
+
   static Future<Database> _abrirCon(String ruta, String llave) async {
     final bd = await openDatabase(
       ruta,
@@ -67,6 +96,8 @@ class BaseDatos {
         // El catálogo (planes, equipo y ejercicios) se carga siempre,
         // también en la app final.
         await ejecutarScript(bd, 'lib/core/db/catalogo_semilla.sql');
+        // Base nueva: que la sincronización vuelva a bajar todo de la nube.
+        await MarcasSync.borrarTodas();
       },
       onUpgrade: _migrar,
     );
@@ -108,4 +139,17 @@ class BaseDatos {
 }
 
 /// Conexión a la base local para todos los módulos.
-final baseDatosProvider = FutureProvider<Database>((ref) => BaseDatos.instancia());
+///
+/// Al volver a la app revisa que la conexión siga viva; si Android la cerró
+/// mientras estaba en segundo plano, la abre de nuevo y las pantallas que la
+/// usan se recargan solas (antes salía `database_closed`).
+final baseDatosProvider = FutureProvider<Database>((ref) async {
+  final bd = await BaseDatos.instancia();
+  final oyente = AppLifecycleListener(
+    onResume: () async {
+      if (!await BaseDatos.sigueAbierta(bd)) ref.invalidateSelf();
+    },
+  );
+  ref.onDispose(oyente.dispose);
+  return bd;
+});

@@ -152,5 +152,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('EDITAR PERFIL'), findsOneWidget);
     });
+
+    testWidgets('Gratuito que ya usó su rutina con IA ve "Ver Premium" (ENT-129, ${entrada.key})', (tester) async {
+      await _abrir(
+        tester,
+        _RutinaIaFalsa(error: const ErrorRutinaIa(MensajesRutinaIa.soloPremium, verPremium: true)),
+        entrada.value,
+      );
+      expect(find.text(MensajesRutinaIa.soloPremium), findsOneWidget);
+      expect(find.text('VER PREMIUM'), findsOneWidget);
+      expect(find.text('INTENTAR DE NUEVO'), findsNothing);
+    });
   }
 }
