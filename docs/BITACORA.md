@@ -257,6 +257,12 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
 
+* **2026-12-02 · ENT-126 (arreglo) · Pablo · PR pendiente**
+  Qué: la fecha de nacimiento de Primeros pasos se escribe con solo números y las diagonales se ponen
+  solas (`FormatoFechaEscrita`, nuevo en `lib/core/componentes/campos.dart`; `CampoTexto` acepta
+  `formateadores`). Teclado numérico.
+  Para el siguiente: para fechas lejanas usa `FormatoFechaEscrita`; para fechas cercanas, `CampoFecha`.
+
 * **2026-12-01 · ENT-109 · Pablo · PR #37**
   Qué: Edge Function `escanear-comida`: valida JWT y foto (JPEG/PNG/WebP, menos de 1 MB), revisa la
   cuota del día contra `plan.max_escaneos_dia` desde la medianoche de Ciudad de México, manda la foto
