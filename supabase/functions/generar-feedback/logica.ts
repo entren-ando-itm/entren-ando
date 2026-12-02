@@ -313,8 +313,8 @@ export function construirPrompt(d: DatosFeedback): string {
     '',
     `DATOS DEL PERIODO (${d.periodo.inicio} a ${d.periodo.fin}):`,
     `- Días completos: ${d.dias.verde}. Parciales: ${d.dias.naranja}. Descanso: ${d.dias.azul}. Días que tocaba entrenar sin registro: ${d.dias.gris}.`,
-    `- Días de entrenamiento planeados por semana: ${d.dias_por_semana}.`,
-    '- Ejercicios (nombre: volumen total en kg; peso máximo por semana en kg):',
+    `- Días de entrenamiento por semana en su rutina: ${d.dias_por_semana}.`,
+    '- Ejercicios (nombre: peso total levantado en kg; peso máximo por semana en kg):',
     ...(ejercicios.length > 0 ? ejercicios : ['  ninguno']),
     `- Ejercicios estancados (mismo peso máximo 3 semanas seguidas): ${d.estancados.join(', ') || 'ninguno'}.`,
     `- Comentarios del deportista: ${comentarios.join(' | ') || 'ninguno'}.`,
@@ -326,11 +326,13 @@ export function construirPrompt(d: DatosFeedback): string {
     '2. logros: 1 o 2 frases cortas (máximo 20 palabras cada una) con algo concreto que hizo bien. Si no hubo entrenamientos, una frase amable para retomar.',
     '3. sugerencias: de 1 a 3, cada una de máximo 25 palabras, accionable para el siguiente periodo, con su tipo (entrenamiento, comida o constancia).',
     '4. Si hay ejercicios estancados, una sugerencia de entrenamiento para subir un poco el peso o las repeticiones de máximo 2 de ellos, por su nombre.',
-    '5. Volumen: si es 0 kg (ejercicios sin peso) no lo menciones ni digas por qué; habla de días o repeticiones.',
+    '5. Nunca digas "volumen": di "peso total levantado" o "levantaste X kg en total" (es la suma de peso por repeticiones de todas sus series). Dilo junto con la diferencia contra el periodo anterior, por ejemplo "levantaste 2,226 kg en total, 350 kg más que la semana anterior (1,876 kg)". Si es 0 kg (ejercicios sin peso) no lo menciones; habla de días o repeticiones.',
     '6. Solo habla de un patrón de días si aparece en "Patrones". Un caso aislado no es un patrón.',
     '7. Comida y peso: máximo 1 sugerencia de comida, práctica y concreta (por ejemplo, un alimento para sumar proteína), comparando con lo estimado para su objetivo. Nunca des dietas, cantidades estrictas ni consejos médicos. Si registró comida menos de 3 días, la sugerencia de comida es registrar sus comidas.',
     '8. Si hay notas de lesiones o un comentario de dolor, una sugerencia de consultar a un profesional de la salud. Sin diagnósticos ni tratamientos.',
-    '9. Usa SOLO los datos de arriba. No inventes ejercicios, pesos, fechas ni causas.',
+    '9. Cuando hables de un cambio contra el periodo anterior, di cuánto cambió y el número de antes. Escribe los miles con coma (2,226).',
+    '10. Solo di que un ejercicio subió de peso si aparece en "Subió de peso máximo en", con su antes y ahora. Si un ejercicio no estaba en el periodo anterior, no digas que subió.',
+    '11. Usa SOLO los datos de arriba. No inventes ejercicios, pesos, fechas ni causas.',
     '',
     'Responde solo con JSON: {"titular": "...", "logros": ["..."], "sugerencias": [{"tipo": "entrenamiento", "texto": "..."}]}',
   ].join('\n');
@@ -560,7 +562,7 @@ export function lineasExtra(d: DatosFeedback): string[] {
   const c = d.comparacion;
   if (c) {
     const volumen = c.volumen_kg[0] > 0 || c.volumen_kg[1] > 0
-      ? `; volumen ${c.volumen_kg[0]} → ${c.volumen_kg[1]} kg`
+      ? `; peso total levantado ${c.volumen_kg[0]} → ${c.volumen_kg[1]} kg (${c.volumen_kg[1] - c.volumen_kg[0] >= 0 ? '+' : ''}${redondear(c.volumen_kg[1] - c.volumen_kg[0])} kg)`
       : ''; // 0 kg = ejercicios sin peso: no se menciona (decisión del PO del 30/11)
     l.push(
       `- Comparado con el periodo anterior: días completos ${c.completos[0]} → ${c.completos[1]}; ` +

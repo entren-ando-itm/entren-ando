@@ -202,7 +202,8 @@ Deno.test('construirPrompt: lleva comparación, patrones, comida y la regla de n
     necesidades: { calorias: 2750, proteina_min_g: 120, proteina_max_g: 165 },
   }));
   for (const texto of ['días completos 2 → 4', 'Patrones (3 o más semanas): ninguno', 'no registró comidas',
-    'de 120 a 165 g de proteína', 'Un caso aislado no es un patrón', 'Nunca des dietas']) {
+    'de 120 a 165 g de proteína', 'Un caso aislado no es un patrón', 'Nunca des dietas',
+    'peso total levantado 1000 → 1025 kg (+25 kg)', 'Nunca digas "volumen"']) {
     assert(p.includes(texto), `falta: ${texto}`);
   }
 });
@@ -230,7 +231,7 @@ Deno.test('leerMensaje: lee la respuesta nueva', () => {
 
 Deno.test('lineasExtra: con volumen 0 kg no lo menciona', () => {
   const l = construirPrompt(datos({ comparacion: { completos: [0, 0], parciales: [0, 2], volumen_kg: [0, 0], subieron: [] } }));
-  assert(!l.includes('volumen 0 → 0 kg'));
+  assert(!l.includes('levantado 0 → 0 kg'));
   assert(l.includes('parciales 0 → 2.'));
 });
 
