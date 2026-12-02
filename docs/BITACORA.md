@@ -157,6 +157,11 @@ platican en la planeación. Ya están en Jira: ENT-121 a ENT-128.
 
 Problemas que ya le pasaron a alguien, con su solución.
 
+* **`DatabaseException(database_closed)` al volver a la app:** la sincronización en segundo plano
+  compartía la conexión de la app y la dejaba cerrada. Ya no pasa: usa `BaseDatos.abrirAparte()` y
+  `baseDatosProvider` reabre la base al volver si se cerró. Si usas la base en otro isolate, nunca
+  uses `BaseDatos.instancia()` ahí.
+
 * **Emulador en negro o muy lento:** Pixel 4 con API 34, Graphics en **Software**, RAM 2048 MB y VM
   heap 512 MB.
 * **Flutter no ve el emulador ("offline" o "No supported devices"):** cierra `qemu-system-x86_64`
@@ -228,6 +233,15 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
+
+* **2026-11-30 · Arreglo base cerrada · Pablo · PR #34**
+  Qué: `BaseDatos.instancia()` comprueba la conexión con `SELECT 1` (no basta `isOpen`),
+  `baseDatosProvider` la revisa al volver a la app y se reabre sola, y la tarea en segundo plano
+  (`segundo_plano.dart`, de Ángel) abre su propia conexión con `abrirAparte()` y la cierra al terminar.
+  Además, cuando la base se crea de nuevo se borran las marcas de sincronización
+  (`MarcasSync.borrarTodas()`): antes solo se bajaba lo cambiado después de la marca vieja y la base
+  quedaba incompleta (por ejemplo, un ciclo con solo el jueves).
+  Para el siguiente: no compartas la conexión de la app fuera del isolate principal.
 
 * **2026-11-29 · ENT-68 (ENT-113, ENT-114, ENT-115) · Pablo · PR pendiente**
   Qué: Edge Function `generar-feedback` (solo servidor; la pantalla es ENT-69). Junta sesiones,
