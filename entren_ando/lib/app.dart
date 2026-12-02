@@ -12,6 +12,7 @@ import 'core/sync/sincronizacion.dart';
 import 'features/calendario/pantalla_calendario.dart';
 import 'features/cuenta/pantalla_aviso.dart';
 import 'features/cuenta/pantalla_cuenta.dart';
+import 'features/cuenta/pantalla_confirmar_correo.dart';
 import 'features/cuenta/pantalla_inicio_sesion.dart';
 import 'features/cuenta/pantalla_premium.dart';
 import 'features/cuenta/pantalla_registro.dart';
@@ -47,12 +48,12 @@ final GlobalKey<NavigatorState> navegadorRaiz = GlobalKey<NavigatorState>(debugL
 /// pantalla de tu módulo, agrega un GoRoute hijo dentro de la rama de tu
 /// pestaña (por ejemplo, '/hoy/bitacora').
 /// Sin sesión solo se puede estar en estas rutas (ENT-41).
-const Set<String> rutasSinSesion = {'/entrar', '/registro', '/aviso'};
+const Set<String> rutasSinSesion = {'/entrar', '/registro', '/aviso', '/confirmar-correo'};
 
 /// Manda al inicio de sesión si nadie ha entrado, y a Hoy al entrar.
 String? redirigirSegunSesion(SesionActual? sesion, String ubicacion) {
   if (sesion == null) return rutasSinSesion.contains(ubicacion) ? null : '/entrar';
-  if (ubicacion == '/entrar' || ubicacion == '/registro') return '/hoy';
+  if (ubicacion == '/entrar' || ubicacion == '/registro' || ubicacion == '/confirmar-correo') return '/hoy';
   return null;
 }
 
@@ -67,6 +68,12 @@ final GoRouter rutas = GoRouter(
     GoRoute(path: '/entrar', builder: (context, state) => const PantallaInicioSesion()),
     GoRoute(path: '/registro', builder: (context, state) => const PantallaRegistro()),
     GoRoute(path: '/aviso', builder: (context, state) => const PantallaAviso()),
+    // ENT-122: código del correo. Sin datos (por ejemplo, al reabrir) vuelve a entrar.
+    GoRoute(
+      path: '/confirmar-correo',
+      redirect: (context, state) => state.extra is DatosConfirmacion ? null : '/entrar',
+      builder: (context, state) => PantallaConfirmarCorreo(datos: state.extra! as DatosConfirmacion),
+    ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navegacion) => EsqueletoPestanas(navegacion: navegacion),
       branches: [

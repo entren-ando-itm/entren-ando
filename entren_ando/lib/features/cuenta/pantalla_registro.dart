@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/conectividad/conectividad.dart';
 import '../../core/diseno.dart';
 import 'cuenta_repositorio.dart';
+import 'pantalla_confirmar_correo.dart';
 import 'pantalla_inicio_sesion.dart';
 import 'sesion_cuenta.dart';
 
@@ -49,6 +50,8 @@ class _PantallaRegistroState extends ConsumerState<PantallaRegistro> {
       contrasena: _contrasena.text,
     );
     if (!mounted) return;
+    // ENT-122: con la confirmación encendida, se pide el código.
+    if (resultado.correoPorConfirmar != null) return irAConfirmarCorreo(context, resultado, recienEnviado: true);
     setState(() {
       _cargando = false;
       _error = resultado.error;

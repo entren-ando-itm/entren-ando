@@ -13,14 +13,25 @@ import 'cuenta_repositorio.dart';
 
 /// Resultado de entrar, registrarse o pedir el cambio de contraseña.
 class ResultadoCuenta {
-  const ResultadoCuenta.bien({this.aviso}) : error = null;
-  const ResultadoCuenta.mal(String this.error) : aviso = null;
+  const ResultadoCuenta.bien({this.aviso})
+      : error = null,
+        correoPorConfirmar = null;
+  const ResultadoCuenta.mal(String this.error)
+      : aviso = null,
+        correoPorConfirmar = null;
+
+  /// ENT-122: la cuenta existe pero falta escribir el código del correo. La
+  /// pantalla debe abrir "Confirma tu correo" con [correoPorConfirmar].
+  const ResultadoCuenta.confirmar(String this.correoPorConfirmar, {this.aviso}) : error = null;
 
   /// Mensaje de error para el usuario, o null si salió bien.
   final String? error;
 
   /// Mensaje informativo (por ejemplo "revisa tu correo"), si hay.
   final String? aviso;
+
+  /// Correo que falta confirmar con el código (ENT-122), o null.
+  final String? correoPorConfirmar;
 
   bool get bien => error == null;
 }
@@ -113,7 +124,8 @@ class Cuenta {
     } on AuthException catch (e) {
       if (_errorConocido(e) case final conocido?) return ResultadoCuenta.mal(conocido);
       if (e.message.toLowerCase().contains('not confirmed')) {
-        return const ResultadoCuenta.mal(MensajesCuenta.correoSinConfirmar);
+        // ENT-122 criterio 4: se va a la pantalla del código.
+        return ResultadoCuenta.confirmar(limpio, aviso: MensajesCuenta.correoSinConfirmar);
       }
       // Criterio 4: el mismo mensaje si el correo no existe o la contraseña está mal.
       return const ResultadoCuenta.mal(MensajesCuenta.datosIncorrectos);
@@ -148,7 +160,7 @@ class Cuenta {
       if (usuario == null) return const ResultadoCuenta.mal(MensajesCuenta.errorGeneral);
       // Con la confirmación de correo encendida en Supabase no hay sesión todavía.
       if (respuesta.session == null) {
-        return const ResultadoCuenta.bien(aviso: MensajesCuenta.confirmaTuCorreo);
+        return ResultadoCuenta.confirmar(limpio, aviso: MensajesCuenta.confirmaTuCorreo);
       }
       await _asegurarUsuarioLocal(usuario, nombre: nombreLimpio);
       await _escribirDemo(false);
@@ -169,6 +181,61 @@ class Cuenta {
       return const ResultadoCuenta.mal(MensajesCuenta.errorGeneral);
     }
   }
+
+  /// ENT-122: confirma el correo con el código de 6 números que mandó
+  /// Supabase al registrarse. Si es correcto, Supabase abre la sesión y se
+  /// entra igual que con [iniciarSesion].
+  static Future<ResultadoCuenta> confirmarCorreo(String correo, String codigo) async {
+    final cliente = ClienteSupabase.cliente;
+    if (cliente == null) return const ResultadoCuenta.mal(MensajesCuenta.sinSupabase);
+    final limpio = ValidarCuenta.limpiarCorreo(correo);
+    try {
+      final respuesta = await cliente.auth.verifyOTP(
+        type: OtpType.signup,
+        email: limpio,
+        token: ValidarCuenta.limpiarCodigo(codigo),
+      );
+      final usuario = respuesta.user;
+      if (usuario == null || respuesta.session == null) {
+        return const ResultadoCuenta.mal(MensajesCuenta.codigoIncorrecto);
+      }
+      await _asegurarUsuarioLocal(usuario);
+      await _escribirDemo(false);
+      bienvenida.value = '¡Bienvenido a Entren-Ando, ${_nombreDe(usuario, limpio)}! Tu cuenta está lista.';
+      sesionActual.value = SesionActual(idUsuario: usuario.id, correo: usuario.email ?? limpio);
+      return const ResultadoCuenta.bien();
+    } on AuthRetryableFetchException {
+      return const ResultadoCuenta.mal(MensajesCuenta.errorGeneral);
+    } on AuthException catch (e) {
+      if (_errorConocido(e) case final conocido?) return ResultadoCuenta.mal(conocido);
+      // Supabase responde igual si el código está mal o si ya venció.
+      return const ResultadoCuenta.mal(MensajesCuenta.codigoIncorrecto);
+    } catch (e) {
+      debugPrint('Entren-Ando: error al confirmar el correo: $e');
+      return const ResultadoCuenta.mal(MensajesCuenta.errorGeneral);
+    }
+  }
+
+  /// ENT-122: manda otro código al correo. La pantalla deja pasar
+  /// [esperaReenvio] entre envíos (Supabase también lo limita).
+  static Future<ResultadoCuenta> reenviarCodigo(String correo) async {
+    final cliente = ClienteSupabase.cliente;
+    if (cliente == null) return const ResultadoCuenta.mal(MensajesCuenta.sinSupabase);
+    try {
+      await cliente.auth.resend(type: OtpType.signup, email: ValidarCuenta.limpiarCorreo(correo));
+      return const ResultadoCuenta.bien(aviso: MensajesCuenta.codigoReenviado);
+    } on AuthRetryableFetchException {
+      return const ResultadoCuenta.mal(MensajesCuenta.errorGeneral);
+    } on AuthException catch (e) {
+      return ResultadoCuenta.mal(_errorConocido(e) ?? MensajesCuenta.errorGeneral);
+    } catch (e) {
+      debugPrint('Entren-Ando: error al reenviar el código: $e');
+      return const ResultadoCuenta.mal(MensajesCuenta.errorGeneral);
+    }
+  }
+
+  /// Tiempo mínimo entre dos envíos del código (ENT-122 criterio 3).
+  static const Duration esperaReenvio = Duration(seconds: 60);
 
   /// Envía el correo para cambiar la contraseña (ENT-74). La respuesta es la
   /// misma exista o no la cuenta.

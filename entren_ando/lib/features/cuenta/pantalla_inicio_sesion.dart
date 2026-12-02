@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/conectividad/conectividad.dart';
 import '../../core/diseno.dart';
 import 'cuenta_repositorio.dart';
+import 'pantalla_confirmar_correo.dart';
 import 'sesion_cuenta.dart';
 
 /// Inicio de sesión (ENT-41, diseño docs/pantallas/01_inicio_sesion.png y
@@ -41,6 +42,8 @@ class _PantallaInicioSesionState extends ConsumerState<PantallaInicioSesion> {
     });
     final resultado = await Cuenta.iniciarSesion(_correo.text, _contrasena.text);
     if (!mounted) return;
+    // ENT-122 criterio 4: correo sin confirmar → pantalla del código.
+    if (resultado.correoPorConfirmar != null) return irAConfirmarCorreo(context, resultado, recienEnviado: false);
     setState(() {
       _cargando = false;
       _error = resultado.error;
