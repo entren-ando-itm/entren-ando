@@ -32,7 +32,7 @@ const Map<int, String> duracionesSesion = {
   45: '45 minutos',
   60: '60 minutos',
   90: '90 minutos o más',
-  sinLimite: 'Sin límite (sesión completa)',
+  sinLimite: 'Sin límite',
 };
 
 /// Convierte la opción elegida en el valor de la columna (NULL = sin límite).
