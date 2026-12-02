@@ -225,6 +225,7 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 | Edge Function `generar-rutina` (`logica.ts`: `MENSAJES`, `ErrorRutina`, `extraerJson`) | `supabase/functions/generar-rutina/` | Rutina semanal con IA; el patrón (JWT, `solicitud_ia` con llave de servicio, errores en español) sirve para ENT-65 y ENT-68 |
 | `RutinasRepositorio.crearCicloCompleto` (`DiaNuevo`, `EjercicioNuevo`) | `lib/features/rutinas/rutinas_repositorio.dart` | Crear un ciclo con sus 7 días, ejercicios y alternativas en una transacción, con el límite RN-01 |
 | `servicioRutinaIaProvider` (`ServicioRutinaIa`) | `lib/features/ia/rutina/rutina_ia_repositorio.dart` | Llamar a una Edge Function con la sesión, espera de 30 s y error en español (patrón para ENT-65 y ENT-68) |
+| `AvisoFeedback.alTocarNotificacion` | `lib/features/ia/feedback/aviso_feedback.dart` | Función única para los toques de notificaciones: abre la ruta del `payload`. Toda notificación nueva debe pasarla en `initialize` (ENT-66) |
 
 ---
 
@@ -453,6 +454,17 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   Pendiente: zona horaria de CDMX y UPDATE de `feedback_ia` (ver "Pendientes técnicos").
 
 ### Axel · perfil, catálogo, rutinas e IA (`lib/features/perfil`, `lib/features/rutinas`, `lib/features/ia`)
+
+* **2026-12-02 · ENT-66 (ENT-112) · Axel · PR #(pendiente)**
+  Qué: notificación local "Ya está tu feedback semanal/mensual" cuando la sincronización baja un
+  `feedback_ia` sin leer (`lib/features/ia/feedback/aviso_feedback.dart`). Una sola aunque lleguen
+  varios; los ids avisados se guardan por usuario en shared_preferences, así nunca se repite. Al
+  tocarla abre `/perfil/feedback`, también con la app cerrada. Canal propio "Feedback de la IA".
+  Por qué / decisión: se revisa al terminar la sincronización (una línea en `sincronizacion.dart` y
+  en `segundo_plano.dart`, de Ángel), no dentro de `bajarCambios`, para no tocar el motor. El
+  paquete de notificaciones guarda una sola función para los toques: `notificacion_temporizador.dart`
+  (Paola) ahora pasa `AvisoFeedback.alTocarNotificacion`; quien agregue otra notificación debe usarla.
+  Para el siguiente: el permiso de notificaciones se pide al abrir la app con sesión (`main.dart`).
 
 * **2026-11-24 · ENT-58 (ENT-102, ENT-103) · Axel · PR #24**
   Qué: Mis ciclos → "Generar con IA" (con `BotonConRed`): llama a `generar-rutina` (ENT-57) con el
