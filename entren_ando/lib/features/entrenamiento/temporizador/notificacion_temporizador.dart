@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
+import '../../ia/feedback/aviso_feedback.dart';
 
 /// Notificación local con sonido y vibración cuando termina el temporizador
 /// (ENT-19 / ENT-38, RF-06).
@@ -73,6 +74,9 @@ class NotificacionTemporizador {
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
+      // ENT-66: el paquete guarda una sola función para los toques; sin esta
+      // línea, tocar el aviso del feedback ya no abriría su pantalla.
+      onDidReceiveNotificationResponse: AvisoFeedback.alTocarNotificacion,
     );
     final android = _android;
     if (android != null) {

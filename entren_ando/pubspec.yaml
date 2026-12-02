@@ -50,6 +50,9 @@ dependencies:
   # supabase_flutter, misma versión) y sincronización en segundo plano.
   shared_preferences: ^2.5.6
   workmanager: ^0.10.10
+  # ENT-110: tomar la foto de la comida con la cámara y comprimirla (maxWidth,
+  # imageQuality) antes de mandarla a escanear-comida. La foto no se guarda.
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:

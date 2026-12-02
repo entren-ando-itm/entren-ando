@@ -1,10 +1,12 @@
 import 'package:flutter/widgets.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../../features/nube/cliente_supabase.dart';
 import '../db/base_datos.dart';
 import 'marcas_sync.dart';
 import 'motor_sync.dart';
+import '../../features/ia/feedback/aviso_feedback.dart';
 
 /// Sincronización en segundo plano (ENT-97, historia ENT-53).
 ///
@@ -47,9 +49,14 @@ class SegundoPlano {
     // Sin llaves o sin sesión: no hay a quién respaldar.
     final sesion = cliente?.auth.currentSession;
     if (cliente == null || sesion == null) return true;
+    Database? bd;
     try {
-      final bd = await BaseDatos.instancia();
+      // Conexión propia: si compartiera la de la app, al cerrarse aquí la app
+      // se quedaba con la base cerrada (database_closed).
+      bd = await BaseDatos.abrirAparte();
       final resultado = await MotorSync(bd, cliente).sincronizar(sesion.user.id, await MarcasSync.abrir());
+      // ENT-66: el feedback programado suele llegar con la app cerrada.
+      if (resultado.bajadas > 0) await AvisoFeedback.revisar(bd, sesion.user.id);
       debugPrint(
         'Entren-Ando (segundo plano): ${resultado.subidas} subidas, ${resultado.bajadas} bajadas, '
         '${resultado.rechazadas} rechazadas',
@@ -58,6 +65,8 @@ class SegundoPlano {
     } catch (e) {
       debugPrint('Entren-Ando (segundo plano): $e');
       return false;
+    } finally {
+      await bd?.close();
     }
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -10,6 +12,7 @@ import 'core/sync/segundo_plano.dart';
 import 'core/tema/modo_tema.dart';
 import 'features/cuenta/sesion_cuenta.dart';
 import 'features/nube/cliente_supabase.dart';
+import 'features/ia/feedback/aviso_feedback.dart';
 import 'features/perfil/primeros_pasos/estado_primeros_pasos.dart';
 
 Future<void> main() async {
@@ -31,5 +34,10 @@ Future<void> main() async {
   if (usuario != null) await PlanLocal.revisarVencimiento(await BaseDatos.instancia(), usuario);
   // Sincronización cada 15 minutos con red, aunque la app esté cerrada (ENT-53).
   await SegundoPlano.programar();
+  // ENT-66: tocar el aviso del feedback abre su pantalla.
+  AvisoFeedback.abrirRuta = rutas.go;
+  final rutaInicial = await AvisoFeedback.iniciar();
+  if (usuario != null) unawaited(AvisoFeedback.pedirPermiso());
   runApp(const ProviderScope(child: EntrenAndoApp()));
+  if (rutaInicial != null) WidgetsBinding.instance.addPostFrameCallback((_) => rutas.go(rutaInicial));
 }

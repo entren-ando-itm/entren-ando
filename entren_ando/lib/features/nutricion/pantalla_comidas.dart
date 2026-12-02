@@ -7,15 +7,18 @@ import '../../core/conectividad/conectividad.dart';
 import '../../core/db/fechas.dart';
 import '../../core/diseno.dart';
 import 'comidas_repositorio.dart';
+import 'escaneo_comida.dart';
 import 'hoja_comida.dart';
+import 'hoja_escaneo.dart';
 
 /// Pestaña Comidas (ENT-45, RF-07). Diseño: docs/pantallas/06_comidas.png y
 /// 10_comidas_sin_red.png.
 ///
 /// Total del día en calorías y macros (sin meta: no está en la ERS), registro
 /// a mano y lista de comidas; tocar una comida la edita o la borra. Todo
-/// funciona en modo avión. El botón "Escanear con cámara" queda desactivado
-/// hasta ENT-65.
+/// funciona en modo avión. "Escanear con cámara" (ENT-65) necesita red: toma
+/// la foto, la IA calcula y se corrige antes de guardar; debajo va cuántos
+/// escaneos se usaron hoy (RN-02).
 class PantallaComidas extends ConsumerWidget {
   const PantallaComidas({super.key});
 
@@ -23,6 +26,7 @@ class PantallaComidas extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final comidas = ref.watch(comidasDeHoyProvider);
     final hayRed = ref.watch(hayRedProvider);
+    final cuota = ref.watch(cuotaEscaneosProvider).value;
 
     return Scaffold(
       body: comidas.when(
@@ -48,24 +52,46 @@ class PantallaComidas extends ConsumerWidget {
                 _Macros(hoy.totales),
               ],
               const SizedBox(height: 22),
-              // ENT-65 le pone la acción (escanear con IA) y el contador de
-              // escaneos del día. Mientras, queda desactivado.
+              // Con red el escaneo es el botón principal (06_comidas.png); sin
+              // red se desactiva y el principal es el registro a mano
+              // (10_comidas_sin_red.png).
               BotonConRed(
-                alPresionar: null,
-                boton: (alPresionar) => BotonSecundario(
-                  texto: 'Escanear con cámara',
-                  icono: Icons.photo_camera_outlined,
-                  alPresionar: alPresionar,
-                ),
+                alPresionar: () => escanearComida(context, ref),
+                boton: (alPresionar) => hayRed
+                    ? BotonPrincipal(
+                        texto: 'Escanear con cámara',
+                        icono: Icons.photo_camera_outlined,
+                        alPresionar: alPresionar,
+                      )
+                    : BotonSecundario(
+                        texto: 'Escanear con cámara',
+                        icono: Icons.photo_camera_outlined,
+                        alPresionar: alPresionar,
+                      ),
                 avisoSinRed: 'Sin conexión. El escaneo con IA vuelve cuando tengas red; '
                     'mientras, regístralo a mano.',
               ),
               const SizedBox(height: Medidas.espacio3),
-              BotonPrincipal(
-                texto: 'Registrar a mano',
-                icono: Icons.edit_outlined,
-                alPresionar: () => mostrarHojaComida(context),
-              ),
+              if (hayRed)
+                BotonSecundario(
+                  texto: 'Registrar a mano',
+                  icono: Icons.edit_outlined,
+                  alPresionar: () => mostrarHojaComida(context),
+                )
+              else
+                BotonPrincipal(
+                  texto: 'Registrar a mano',
+                  icono: Icons.edit_outlined,
+                  alPresionar: () => mostrarHojaComida(context),
+                ),
+              if (hayRed && cuota != null) ...[
+                const SizedBox(height: Medidas.espacio3),
+                Text(
+                  cuota.texto,
+                  style: Theme.of(context).textTheme.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
+              ],
               const SizedBox(height: 22),
               if (hoy.comidas.isEmpty)
                 const Aviso('Todavía no registras comidas hoy.')
