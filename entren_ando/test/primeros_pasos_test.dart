@@ -77,6 +77,23 @@ void main() {
     expect(fechaNacimientoDeTexto('hola', hoy: hoy), isNull);
   });
 
+  test('La fecha se escribe con solo números y las diagonales se ponen solas', () {
+    final f = FormatoFechaEscrita();
+    String escribir(String texto) => f.formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: texto)).text;
+    expect(escribir('1'), '1');
+    expect(escribir('15'), '15');
+    expect(escribir('150'), '15/0');
+    expect(escribir('1508'), '15/08');
+    expect(escribir('15082004'), '15/08/2004');
+    expect(escribir('150820049'), '15/08/2004'); // máximo 8 números
+    expect(escribir('15/08/2004'), '15/08/2004');
+    // Al borrar el 0 de "15/0" queda "15", sin diagonal colgando.
+    final borrado = f.formatEditUpdate(
+      const TextEditingValue(text: '15/0'), const TextEditingValue(text: '15/'));
+    expect(borrado.text, '15');
+    expect(fechaNacimientoDeTexto(escribir('15082004'), hoy: DateTime(2026, 12, 1)), '2004-08-15');
+  });
+
   test('Sin Primeros pasos solo deja estar en /primeros-pasos (criterio 4)', () {
     const sesion = SesionActual(idUsuario: 'x', correo: 'a@b.mx');
     expect(redirigirSegunSesion(sesion, '/hoy', primerosPendientes: true), '/primeros-pasos');

@@ -343,10 +343,12 @@ class _PantallaPrimerosPasosState extends ConsumerState<PantallaPrimerosPasos> {
             etiqueta: 'Fecha de nacimiento',
             controlador: _nacimiento,
             pista: 'dd/mm/aaaa',
-            teclado: TextInputType.datetime,
+            // Solo números: las diagonales se ponen solas (15082004 → 15/08/2004).
+            teclado: TextInputType.number,
+            formateadores: [FormatoFechaEscrita()],
             validar: (t) => (t ?? '').trim().isEmpty || fechaNacimientoDeTexto(t) != null
                 ? null
-                : 'Escribe la fecha como 15/08/2004.',
+                : 'Revisa la fecha: día, mes y año (por ejemplo 15/08/2004).',
           ),
           const SizedBox(height: Medidas.espacio4),
           const EtiquetaSeccion('Sexo'),

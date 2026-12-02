@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../tema/colores.dart';
 import '../tema/medidas.dart';
@@ -30,6 +31,7 @@ class CampoTexto extends StatefulWidget {
     this.autocompletar,
     this.habilitado = true,
     this.maxLineas = 1,
+    this.formateadores,
   });
 
   final String etiqueta;
@@ -45,6 +47,9 @@ class CampoTexto extends StatefulWidget {
   final String? Function(String?)? validar;
   final ValueChanged<String>? alCambiar;
   final ValueChanged<String>? alEnviar;
+
+  /// Para dar forma a lo que se escribe, por ejemplo [FormatoFechaEscrita].
+  final List<TextInputFormatter>? formateadores;
 
   /// Ayuda al autocompletado del celular, por ejemplo `[AutofillHints.email]`.
   final Iterable<String>? autocompletar;
@@ -71,6 +76,7 @@ class _CampoTextoState extends State<CampoTexto> {
           TextFormField(
             controller: widget.controlador,
             keyboardType: widget.teclado,
+            inputFormatters: widget.formateadores,
             textInputAction: widget.accionTeclado,
             obscureText: esContrasena && _oculto,
             enableSuggestions: !esContrasena,
@@ -160,5 +166,27 @@ class Casilla extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Fecha escrita con solo números: pone las diagonales sola ("15082004" →
+/// "15/08/2004"). Para fechas lejanas, como la de nacimiento, donde el
+/// calendario de [CampoFecha] obligaría a retroceder muchos años.
+///
+///   CampoTexto(etiqueta: 'Fecha de nacimiento', pista: 'dd/mm/aaaa',
+///     teclado: TextInputType.number, formateadores: [FormatoFechaEscrita()])
+class FormatoFechaEscrita extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue anterior, TextEditingValue nuevo) {
+    // La diagonal solo se pone si ya viene otro número, así borrar nunca se atora.
+    var digitos = nuevo.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digitos.length > 8) digitos = digitos.substring(0, 8);
+    final texto = StringBuffer();
+    for (var i = 0; i < digitos.length; i++) {
+      texto.write(digitos[i]);
+      if ((i == 1 || i == 3) && i < digitos.length - 1) texto.write('/');
+    }
+    final resultado = texto.toString();
+    return TextEditingValue(text: resultado, selection: TextSelection.collapsed(offset: resultado.length));
   }
 }
