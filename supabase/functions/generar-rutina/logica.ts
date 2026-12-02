@@ -7,6 +7,8 @@ export interface Entrada {
     objetivo: string;
     nivel_experiencia: string;
     dias_por_semana: number;
+    /** Duración de la sesión en minutos (ENT-126). Opcional para apps viejas. */
+    minutos_por_sesion?: number | null;
     notas_lesiones?: string | null;
   };
   medicion?: { peso_kg: number; estatura_cm: number; porcentaje_grasa?: number | null } | null;
@@ -138,6 +140,30 @@ export const ESQUEMA_RESPUESTA = {
   required: ['nombre_ciclo', 'dias'],
 };
 
+/** Duración de la sesión válida (CHECK de perfil_entrenamiento: 15 a 240). */
+const minutosValidos = (m: unknown): m is number => Number.isInteger(m) && (m as number) >= 15 && (m as number) <= 240;
+
+/**
+ * Cómo usar el tiempo de la sesión (ENT-126, decisión del PO del 2 de diciembre).
+ * null o fuera de rango = sin límite: sesión completa normal. Con poco tiempo se
+ * quitan ejercicios y se intercalan músculos opuestos para descansar menos.
+ */
+export function indicacionTiempo(minutos: unknown): string {
+  if (!minutosValidos(minutos)) {
+    return 'Duración: sin límite. Arma una sesión completa normal (unos 60 a 75 minutos con descansos), de 5 a 7 ejercicios.';
+  }
+  const base = `Cada sesión debe caber en ${minutos} minutos, contando los descansos.`;
+  if (minutos <= 30) {
+    return `${base} Usa 3 o 4 ejercicios. Ordénalos intercalando músculos opuestos (por ejemplo pecho y espalda) ` +
+      'para hacerlos seguidos en superserie, con descansos cortos (30 a 60 s).';
+  }
+  if (minutos <= 45) {
+    return `${base} Usa 4 o 5 ejercicios y puedes intercalar músculos opuestos para descansar menos (45 a 90 s).`;
+  }
+  if (minutos <= 60) return `${base} Usa 5 o 6 ejercicios.`;
+  return `${base} Usa de 6 a 7 ejercicios; puedes agregar series a los principales.`;
+}
+
 /** Instrucción para Gemini. Solo datos necesarios, sin datos personales. */
 export function construirPrompt(e: Entrada, idsInvalidosPrevios: number[] = []): string {
   const m = e.medicion;
@@ -145,6 +171,7 @@ export function construirPrompt(e: Entrada, idsInvalidosPrevios: number[] = []):
     'Eres un entrenador de fuerza. Arma una rutina semanal (lunes a domingo) para esta persona.',
     `Objetivo: ${e.perfil.objetivo}. Nivel: ${e.perfil.nivel_experiencia}.`,
     `Días de entrenamiento por semana: ${e.perfil.dias_por_semana}. Los demás días son de descanso.`,
+    indicacionTiempo(e.perfil.minutos_por_sesion),
     m ? `Peso: ${m.peso_kg} kg. Estatura: ${m.estatura_cm} cm.` +
       (m.porcentaje_grasa != null ? ` Grasa: ${m.porcentaje_grasa} %.` : '') : 'Sin medición.',
     e.perfil.notas_lesiones ? `Lesiones o molestias: ${e.perfil.notas_lesiones}` : 'Sin lesiones reportadas.',
@@ -154,7 +181,7 @@ export function construirPrompt(e: Entrada, idsInvalidosPrevios: number[] = []):
     ...e.catalogo.map((c) => `  ${c.id_ejercicio}: ${c.nombre_oficial}`),
     '- Regresa los 7 días (dia_semana de 1 = lunes a 7 = domingo), cada uno una sola vez.',
     '- Los días de descanso llevan es_descanso true y la lista de ejercicios vacía.',
-    '- Cada día de entrenamiento lleva un nombre corto en español (por ejemplo "Pierna") y de 4 a 7 ejercicios.',
+    '- Cada día de entrenamiento lleva un nombre corto en español (por ejemplo "Pierna") y los ejercicios que indica el tiempo de la sesión.',
     '- series de 1 a 6, reps de 1 a 30, descanso_seg de 30 a 300, peso_kg sugerido en kg o null.',
     '- alternativas: hasta 3 id del catálogo del mismo grupo muscular, distintos al ejercicio.',
     '- nombre_ciclo: un nombre corto en español para el ciclo.',

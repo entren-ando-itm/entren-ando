@@ -121,6 +121,12 @@ Lo que ya se acordó. La IA no debe proponer lo contrario sin hablarlo en el dai
     cambio hecho sin red llega a la nube con su hora vieja.
 19. **Cumplimiento del mes (ENT-71):** un día parcial cuenta como medio día:
     (completos + ½ parciales) ÷ días que tocaba entrenar. Descansos y hoy sin registro no cuentan.
+20. **Duración de la sesión (ENT-126, aprobado por el PO el 2 de diciembre):** nueva columna
+    `perfil_entrenamiento.minutos_por_sesion` (15 a 240; NULL = sin límite, sesión completa).
+    En Primeros pasos y Editar perfil hay "Sin límite (sesión completa)". Con poco tiempo la IA usa
+    menos ejercicios e intercala músculos opuestos en superserie. Base local versión 2
+    (`BaseDatos.migraciones`), `supabase/ajustes_ent126.sql` y `docs/09_MySQL_creacion_tablas.sql`.
+    Va al prompt de `generar-rutina` para que la rutina quepa en ese tiempo.
 
 ---
 
@@ -140,6 +146,9 @@ Cosas detectadas que todavía no se arreglan. Quien la resuelva, la tacha (~~as�
   `ORDER BY fecha_inicio DESC, creado_en DESC`). Con el plan Gratuito no se nota.
 * **Borrar los datos al cerrar sesión (para ENT-53, Ángel / Pablo).** ENT-43 lo pide, pero se activa
   cuando exista la bajada desde la nube (decisión 16).
+* **Correr `supabase/ajustes_ent126.sql` y volver a publicar `generar-rutina` (para quien tenga acceso
+  a Supabase).** Hay que correrlo ANTES de instalar la app con ENT-126: el motor sube las filas
+  completas y, sin la columna `minutos_por_sesion` en la nube, se rechaza la subida del perfil.
 
 ---
 
@@ -235,6 +244,9 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 | Edge Function `generar-rutina` (`logica.ts`: `MENSAJES`, `ErrorRutina`, `extraerJson`) | `supabase/functions/generar-rutina/` | Rutina semanal con IA; el patrón (JWT, `solicitud_ia` con llave de servicio, errores en español) sirve para ENT-65 y ENT-68 |
 | `RutinasRepositorio.crearCicloCompleto` (`DiaNuevo`, `EjercicioNuevo`) | `lib/features/rutinas/rutinas_repositorio.dart` | Crear un ciclo con sus 7 días, ejercicios y alternativas en una transacción, con el límite RN-01 |
 | `servicioRutinaIaProvider` (`ServicioRutinaIa`) | `lib/features/ia/rutina/rutina_ia_repositorio.dart` | Llamar a una Edge Function con la sesión, espera de 30 s y error en español (patrón para ENT-65 y ENT-68) |
+| `primerosPasosPendiente` y `EstadoPrimerosPasos.revisar()` | `lib/features/perfil/primeros_pasos/estado_primeros_pasos.dart` | Saber si quien entró ya hizo Primeros pasos; la redirección de `app.dart` lo usa (ENT-122 debe abrir aquí después de confirmar el correo) |
+| `PerfilRepositorio.guardarPrimerosPasos` y `duracionesSesion` | `lib/features/perfil/perfil_repositorio.dart` | Guardar perfil, medición, equipo y datos del usuario en una transacción; duración de la sesión |
+
 | `AvisoFeedback.alTocarNotificacion` | `lib/features/ia/feedback/aviso_feedback.dart` | Función única para los toques de notificaciones: abre la ruta del `payload`. Toda notificación nueva debe pasarla en `initialize` (ENT-66) |
 
 ---
@@ -499,6 +511,17 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   Pendiente: zona horaria de CDMX y UPDATE de `feedback_ia` (ver "Pendientes técnicos").
 
 ### Axel · perfil, catálogo, rutinas e IA (`lib/features/perfil`, `lib/features/rutinas`, `lib/features/ia`)
+
+* **2026-12-01 · ENT-126 · Axel · PR #36**
+  Qué: Primeros pasos (`/primeros-pasos`): una pregunta por pantalla con `BarraProgreso`
+  (objetivo, nivel, días, dónde entrenas y equipo de casa, peso y estatura, duración; opcionales
+  grasa, lesiones, nacimiento y sexo) y al final "Generar mi rutina con IA" o "La armo yo". Se
+  guarda junto al final en una transacción, sin red. Duración también en Perfil → Objetivo y nivel.
+  Por qué / decisión: mientras no exista `perfil_entrenamiento` la redirección solo deja estar ahí
+  (el demo no). En un celular nuevo sincroniza primero por si el perfil ya estaba en la nube.
+  Fecha de nacimiento en texto dd/mm/aaaa (el calendario de `CampoFecha` va mes por mes).
+  Para el siguiente: toca `lib/core/db` (versión 2, Pablo), `app.dart` y `main.dart`. Correr
+  `supabase/ajustes_ent126.sql` antes de instalar (ver "Pendientes técnicos").
 
 * **2026-12-02 · ENT-66 (ENT-112) · Axel · PR #40**
   Qué: notificación local "Ya está tu feedback semanal/mensual" cuando la sincronización baja un

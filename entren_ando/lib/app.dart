@@ -26,6 +26,8 @@ import 'features/perfil/pantalla_editar_perfil.dart';
 import 'features/perfil/pantalla_equipo.dart';
 import 'features/perfil/pantalla_mediciones.dart';
 import 'features/perfil/pantalla_perfil.dart';
+import 'features/perfil/primeros_pasos/estado_primeros_pasos.dart';
+import 'features/perfil/primeros_pasos/pantalla_primeros_pasos.dart';
 import 'features/rutinas/alternativas/pantalla_alternativas.dart';
 import 'features/ia/feedback/pantalla_feedback.dart';
 import 'features/ia/rutina/pantalla_rutina_ia.dart';
@@ -50,19 +52,32 @@ final GlobalKey<NavigatorState> navegadorRaiz = GlobalKey<NavigatorState>(debugL
 const Set<String> rutasSinSesion = {'/entrar', '/registro', '/aviso'};
 
 /// Manda al inicio de sesión si nadie ha entrado, y a Hoy al entrar.
-String? redirigirSegunSesion(SesionActual? sesion, String ubicacion) {
+///
+/// ENT-126: si falta hacer Primeros pasos ([primerosPendientes]), solo deja
+/// estar en `/primeros-pasos` (y en el aviso de privacidad).
+String? redirigirSegunSesion(SesionActual? sesion, String ubicacion, {bool primerosPendientes = false}) {
   if (sesion == null) return rutasSinSesion.contains(ubicacion) ? null : '/entrar';
-  if (ubicacion == '/entrar' || ubicacion == '/registro') return '/hoy';
+  if (primerosPendientes) {
+    return (ubicacion == '/primeros-pasos' || ubicacion == '/aviso') ? null : '/primeros-pasos';
+  }
+  if (ubicacion == '/entrar' || ubicacion == '/registro' || ubicacion == '/primeros-pasos') return '/hoy';
   return null;
 }
 
 final GoRouter rutas = GoRouter(
   navigatorKey: navegadorRaiz,
   initialLocation: '/hoy',
-  // Vuelve a revisar la ruta cada vez que cambia la sesión (entrar o salir).
-  refreshListenable: sesionActual,
-  redirect: (context, state) => redirigirSegunSesion(sesionActual.value, state.matchedLocation),
+  // Vuelve a revisar la ruta cada vez que cambia la sesión (entrar o salir)
+  // o cuando se sabe si falta hacer Primeros pasos (ENT-126).
+  refreshListenable: Listenable.merge([sesionActual, primerosPasosPendiente]),
+  redirect: (context, state) => redirigirSegunSesion(
+    sesionActual.value,
+    state.matchedLocation,
+    primerosPendientes: primerosPasosPendiente.value,
+  ),
   routes: [
+    // ENT-126: Primeros pasos, sin la barra de abajo.
+    GoRoute(path: '/primeros-pasos', builder: (context, state) => const PantallaPrimerosPasos()),
     // ENT-41 y ENT-42: cuenta, sin la barra de abajo.
     GoRoute(path: '/entrar', builder: (context, state) => const PantallaInicioSesion()),
     GoRoute(path: '/registro', builder: (context, state) => const PantallaRegistro()),

@@ -13,6 +13,7 @@ import 'core/tema/modo_tema.dart';
 import 'features/cuenta/sesion_cuenta.dart';
 import 'features/nube/cliente_supabase.dart';
 import 'features/ia/feedback/aviso_feedback.dart';
+import 'features/perfil/primeros_pasos/estado_primeros_pasos.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +27,8 @@ Future<void> main() async {
   // Sesión guardada: si ya entraste antes, abre directo en Hoy, aun sin
   // internet (ENT-41).
   await Cuenta.cargar();
+  // ENT-126: si quien entró todavía no hace Primeros pasos, la app abre ahí.
+  await EstadoPrimerosPasos.iniciar();
   // ENT-52: si la prueba de Premium venció sin red, vuelve a Gratuito.
   final usuario = sesionActual.value?.idUsuario;
   if (usuario != null) await PlanLocal.revisarVencimiento(await BaseDatos.instancia(), usuario);
