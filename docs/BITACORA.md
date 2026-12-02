@@ -191,6 +191,11 @@ Problemas que ya le pasaron a alguien, con su solución.
 
 ## Contratos entre módulos
 
+* **`escanear-comida` (Pablo, ENT-109) → pestaña Comidas (Ángel, ENT-110/111):** función de
+  Supabase que recibe `{imagen_base64, mime, texto?}` y devuelve `{id_solicitud, descripcion,
+  calorias, proteinas_g, carbohidratos_g, grasas_g, restantes}`. Cuenta la cuota de RN-02 en el
+  servidor (429 `limite_escaneos`). Detalle y errores en `supabase/functions/escanear-comida/LEEME.md`.
+
 Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 
 | Qué | Dónde | Para qué |
@@ -233,6 +238,15 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
+
+* **2026-12-01 · ENT-109 · Pablo · PR #37**
+  Qué: Edge Function `escanear-comida`: valida JWT y foto (JPEG/PNG/WebP, menos de 1 MB), revisa la
+  cuota del día contra `plan.max_escaneos_dia` desde la medianoche de Ciudad de México, manda la foto
+  a Gemini (JSON con descripción, calorías y macros) y registra `solicitud_ia` tipo `escaneo`. Si no
+  es comida o falla, queda `fallida` y no cuenta. La foto no se guarda.
+  Por qué / decisión (PO, 1/12): las funciones de IA son de Pablo; Ángel hace cámara y pantalla.
+  Para el siguiente: publicar con `supabase functions deploy escanear-comida`; pruebas con
+  `deno test supabase/functions/escanear-comida`.
 
 * **2026-11-30 · ENT-131 · Pablo · PR #38**
   Qué: tarjeta "¿Tu comida alcanza?" en Mensajes de la IA (`comida_alcanza.dart`): promedio diario
