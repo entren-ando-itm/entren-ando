@@ -2,6 +2,7 @@
 //   deno test supabase/functions/generar-rutina
 import { assert, assertEquals, assertRejects, assertThrows } from 'jsr:@std/assert@1';
 import {
+  bloquearRutinaIa,
   construirPrompt,
   type Entrada,
   ErrorRutina,
@@ -135,4 +136,18 @@ Deno.test('Si la IA no propone ningún ejercicio válido, error claro', () => {
     ErrorRutina,
   );
   assertEquals(e.message, MENSAJES.sinEjercicios);
+});
+
+// ENT-129: regla A del PO. El límite sale de plan.max_ciclos_activos.
+Deno.test('bloquearRutinaIa: Gratuito sin ciclos ni rutinas de IA puede generar su primera rutina', () => {
+  assertEquals(bloquearRutinaIa({ maxCiclosActivos: 1, ciclosSinBorrar: 0, rutinasIaCompletadas: 0 }), false);
+});
+
+Deno.test('bloquearRutinaIa: Gratuito con un ciclo sin borrar o una rutina de IA completada se bloquea', () => {
+  assertEquals(bloquearRutinaIa({ maxCiclosActivos: 1, ciclosSinBorrar: 1, rutinasIaCompletadas: 0 }), true);
+  assertEquals(bloquearRutinaIa({ maxCiclosActivos: 1, ciclosSinBorrar: 0, rutinasIaCompletadas: 1 }), true);
+});
+
+Deno.test('bloquearRutinaIa: Premium (max_ciclos_activos nulo) genera sin este límite', () => {
+  assertEquals(bloquearRutinaIa({ maxCiclosActivos: null, ciclosSinBorrar: 5, rutinasIaCompletadas: 9 }), false);
 });

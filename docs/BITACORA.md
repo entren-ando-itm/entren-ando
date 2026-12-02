@@ -248,6 +248,18 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   cron). Secretos: `GEMINI_API_KEY` y `CRON_SECRETO`. Pruebas: `deno test supabase/functions/generar-feedback`.
   Las series que se guarden sin `completada_en` no cuentan en el feedback.
 
+* **2026-11-29 · ENT-129 · Pablo · PR pendiente**
+  Qué: `generar-rutina` revisa el plan en el servidor antes de llamar a Gemini (regla A del PO): en
+  Gratuito, si ya hay un ciclo sin borrar o una rutina con IA completada, responde 403 con
+  `codigo: "solo_premium"` y la app muestra "Ver Premium". El límite sale de `plan.max_ciclos_activos`
+  (NULL = Premium), no de un número fijo. Si la cuenta todavía no tiene su fila en la nube responde
+  409 `sin_sincronizar` con un mensaje claro.
+  Por qué: la regla vivía solo en la app; llamando directo a la función se podía saltar.
+  Gemini piensa poco (`thinkingLevel: low`) y sus intentos comparten 27 s para caber en los 30 s de la app.
+  Para el siguiente: publicar con `supabase functions deploy generar-rutina`; pruebas con
+  `deno test supabase/functions/generar-rutina`. Toca `lib/features/ia/rutina` (antes de Axel; la IA
+  pasó a Pablo en el Sprint 4).
+
 * **2026-11-26 · ENT-121 · Pablo · PR #29**
   Qué: la pantalla del ejercicio muestra las series una por una ("Serie 2 de 4", barra de avance y
   las hechas arriba); se marcan en orden y solo se quita el ✓ de la última (`SerieFueraDeOrden`).
