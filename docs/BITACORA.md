@@ -119,8 +119,10 @@ Lo que ya se acordó. La IA no debe proponer lo contrario sin hablarlo en el dai
 18. **Bajar cambios (ENT-53):** por tabla, desde la última marca (`actualizado_en`, en
     shared_preferences); en conflicto gana el más reciente; una vez al día se revisa todo, porque un
     cambio hecho sin red llega a la nube con su hora vieja.
-19. **Duración de la sesión (ENT-126, aprobado por el PO el 29 de noviembre):** nueva columna
-    `perfil_entrenamiento.minutos_por_sesion` (15 a 240, 60 si no se dice). Base local versión 2
+19. **Duración de la sesión (ENT-126, aprobado por el PO el 2 de diciembre):** nueva columna
+    `perfil_entrenamiento.minutos_por_sesion` (15 a 240; NULL = sin límite, sesión completa).
+    En Primeros pasos y Editar perfil hay "Sin límite (sesión completa)". Con poco tiempo la IA usa
+    menos ejercicios e intercala músculos opuestos en superserie. Base local versión 2
     (`BaseDatos.migraciones`), `supabase/ajustes_ent126.sql` y `docs/09_MySQL_creacion_tablas.sql`.
     Va al prompt de `generar-rutina` para que la rutina quepa en ese tiempo.
 

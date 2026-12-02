@@ -143,7 +143,7 @@ class _PantallaPrimerosPasosState extends ConsumerState<PantallaPrimerosPasos> {
         equipoCasa: _equipoCasa,
         pesoKg: ValidarPerfil.numero(_peso.text)!,
         estaturaCm: ValidarPerfil.numero(_estatura.text)!,
-        minutosPorSesion: _minutos!,
+        minutosPorSesion: minutosDeOpcion(_minutos!),
         porcentajeGrasa: _grasa.text.trim().isEmpty ? null : ValidarPerfil.numero(_grasa.text),
         notasLesiones: notas.isEmpty ? null : notas,
         fechaNacimiento: fechaNacimientoDeTexto(_nacimiento.text),

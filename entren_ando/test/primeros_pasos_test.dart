@@ -36,17 +36,20 @@ void main() {
   test('Migración 2: agrega minutos_por_sesion con el mismo CHECK que esquema.sql', () {
     expect(BaseDatos.version, 2);
     final sentencia = BaseDatos.migraciones[2]!.single;
-    expect(sentencia, contains('ADD COLUMN minutos_por_sesion INTEGER NOT NULL DEFAULT 60'));
-    expect(sentencia, contains('CHECK (minutos_por_sesion BETWEEN 15 AND 240)'));
+    expect(sentencia, contains('ADD COLUMN minutos_por_sesion INTEGER NULL'));
+    expect(sentencia, contains('CHECK (minutos_por_sesion IS NULL OR minutos_por_sesion BETWEEN 15 AND 240)'));
     final esquema = File('lib/core/db/esquema.sql').readAsStringSync();
-    expect(esquema, contains('minutos_por_sesion       INTEGER NOT NULL DEFAULT 60'));
-    expect(esquema, contains('CHECK (minutos_por_sesion BETWEEN 15 AND 240)'));
+    expect(esquema, contains('minutos_por_sesion       INTEGER NULL'));
+    expect(esquema, contains('CHECK (minutos_por_sesion IS NULL OR minutos_por_sesion BETWEEN 15 AND 240)'));
   });
 
   test('Validaciones de duración y sexo (CHECK del esquema)', () {
     for (final m in duracionesSesion.keys) {
-      expect(ValidarPerfil.minutosPorSesion(m), isNull);
+      expect(ValidarPerfil.minutosPorSesion(minutosDeOpcion(m)), isNull);
     }
+    // "Sin límite" se guarda como NULL (sesión completa).
+    expect(minutosDeOpcion(sinLimite), isNull);
+    expect(ValidarPerfil.minutosPorSesion(null), isNull);
     expect(ValidarPerfil.minutosPorSesion(10), isNotNull);
     expect(ValidarPerfil.minutosPorSesion(241), isNotNull);
     expect(ValidarPerfil.sexo(null), isNull);

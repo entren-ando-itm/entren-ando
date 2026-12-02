@@ -2,6 +2,7 @@
 //   deno test supabase/functions/generar-rutina
 import { assert, assertEquals, assertRejects, assertThrows } from 'jsr:@std/assert@1';
 import {
+  indicacionTiempo,
   bloquearRutinaIa,
   construirPrompt,
   type Entrada,
@@ -52,11 +53,13 @@ Deno.test('El prompt lleva el catálogo por id y nombre oficial, sin datos perso
   assert(construirPrompt(entrada, [99]).includes('NO existen (99)'));
 });
 
-Deno.test('El prompt pide que la sesión quepa en los minutos del perfil (ENT-126)', () => {
+Deno.test('El prompt usa el tiempo de la sesión (ENT-126)', () => {
   const con = construirPrompt({ ...entrada, perfil: { ...entrada.perfil, minutos_por_sesion: 45 } });
   assert(con.includes('Cada sesión debe caber en 45 minutos'));
-  // Sin el dato (app vieja) o fuera de rango, no se menciona.
-  assert(!construirPrompt(entrada).includes('debe caber'));
+  assert(indicacionTiempo(30).includes('superserie'));
+  assert(indicacionTiempo(90).includes('6 a 7'));
+  // Sin el dato (sin límite o app vieja) o fuera de rango: sesión completa normal.
+  assert(construirPrompt(entrada).includes('sin límite'));
   assert(!construirPrompt({ ...entrada, perfil: { ...entrada.perfil, minutos_por_sesion: 999 } }).includes('debe caber'));
 });
 

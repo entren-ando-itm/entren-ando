@@ -75,11 +75,11 @@ CREATE TABLE perfil_entrenamiento (
   actualizado_en           TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now', '-6 hours') || '-06:00'),
   eliminado                INTEGER NOT NULL DEFAULT 0,
   pendiente_sync           INTEGER NOT NULL DEFAULT 1,
-  minutos_por_sesion       INTEGER NOT NULL DEFAULT 60,             -- ENT-126: duración de la sesión
+  minutos_por_sesion       INTEGER NULL,                            -- ENT-126: duración de la sesión (NULL = sin límite)
   CONSTRAINT pk_perfil_entrenamiento PRIMARY KEY (id_perfil),
   CONSTRAINT fk_perfil_entrenamiento_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT ck_perfil_entrenamiento_1 CHECK (dias_por_semana BETWEEN 1 AND 7),
-  CONSTRAINT ck_perfil_entrenamiento_minutos CHECK (minutos_por_sesion BETWEEN 15 AND 240),
+  CONSTRAINT ck_perfil_entrenamiento_minutos CHECK (minutos_por_sesion IS NULL OR minutos_por_sesion BETWEEN 15 AND 240),
   CONSTRAINT ck_perfil_entrenamiento_id CHECK (length(id_perfil) = 36),
   CONSTRAINT ck_perfil_entrenamiento_objetivo CHECK (objetivo IN ('fuerza', 'hipertrofia', 'perdida_grasa', 'resistencia', 'salud')),
   CONSTRAINT ck_perfil_entrenamiento_nivel CHECK (nivel_experiencia IN ('principiante', 'intermedio', 'avanzado')),

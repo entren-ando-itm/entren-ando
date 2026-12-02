@@ -23,13 +23,20 @@ const Map<String, String> nivelesPerfil = {
 };
 
 /// Duraciones de la sesión que se ofrecen (ENT-126), en minutos, con su texto.
-/// La columna acepta de 15 a 240 (CHECK); "90 o más" se guarda como 90.
+/// La columna acepta de 15 a 240 o NULL (CHECK); "90 o más" se guarda como 90.
+/// [sinLimite] (0) es solo para elegir en pantalla: se guarda como NULL y la IA
+/// arma la sesión completa normal (decisión del PO del 2 de diciembre).
+const int sinLimite = 0;
 const Map<int, String> duracionesSesion = {
   30: '30 minutos',
   45: '45 minutos',
   60: '60 minutos',
   90: '90 minutos o más',
+  sinLimite: 'Sin límite (sesión completa)',
 };
+
+/// Convierte la opción elegida en el valor de la columna (NULL = sin límite).
+int? minutosDeOpcion(int opcion) => opcion == sinLimite ? null : opcion;
 
 /// Sexo como lo acepta el CHECK de `usuario.sexo`, con su texto.
 const Map<String, String> sexosUsuario = {
@@ -45,7 +52,7 @@ class PerfilEntrenamiento {
     required this.nivel,
     required this.diasPorSemana,
     this.notasLesiones,
-    this.minutosPorSesion = 60,
+    this.minutosPorSesion,
   });
 
   final String objetivo;
@@ -53,8 +60,8 @@ class PerfilEntrenamiento {
   final int diasPorSemana;
   final String? notasLesiones;
 
-  /// Duración de la sesión en minutos (ENT-126). 60 si no se dijo.
-  final int minutosPorSesion;
+  /// Duración de la sesión en minutos (ENT-126). null = sin límite (sesión completa).
+  final int? minutosPorSesion;
 }
 
 /// Dónde entrena el usuario (Primeros pasos, ENT-126).
@@ -95,7 +102,9 @@ class RespuestasPrimerosPasos {
   final Set<int> equipoCasa;
   final double pesoKg;
   final double estaturaCm;
-  final int minutosPorSesion;
+
+  /// null = sin límite (sesión completa).
+  final int? minutosPorSesion;
   final double? porcentajeGrasa;
   final String? notasLesiones;
 
@@ -179,9 +188,10 @@ abstract final class ValidarPerfil {
     return null;
   }
 
-  /// CHECK (minutos_por_sesion BETWEEN 15 AND 240).
+  /// CHECK (minutos_por_sesion IS NULL OR minutos_por_sesion BETWEEN 15 AND 240).
+  /// null es válido: sin límite (sesión completa).
   static String? minutosPorSesion(int? minutos) =>
-      (minutos == null || minutos < 15 || minutos > 240) ? 'Elige cuánto dura tu sesión.' : null;
+      (minutos != null && (minutos < 15 || minutos > 240)) ? 'Elige cuánto dura tu sesión.' : null;
 
   /// CHECK (sexo IS NULL OR sexo IN (...)).
   static String? sexo(String? valor) =>
@@ -220,7 +230,7 @@ class PerfilRepositorio {
       nivel: f['nivel_experiencia'] as String,
       diasPorSemana: f['dias_por_semana'] as int,
       notasLesiones: f['notas_lesiones'] as String?,
-      minutosPorSesion: (f['minutos_por_sesion'] as int?) ?? 60,
+      minutosPorSesion: f['minutos_por_sesion'] as int?,
     );
   }
 

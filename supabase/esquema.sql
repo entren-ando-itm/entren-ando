@@ -109,9 +109,9 @@ CREATE TABLE perfil_entrenamiento (
   actualizado_en           timestamptz   NOT NULL DEFAULT now(),
   eliminado                boolean       NOT NULL DEFAULT false,
   pendiente_sync           boolean       NOT NULL DEFAULT false,
-  minutos_por_sesion       integer       NOT NULL DEFAULT 60, -- ENT-126 (al final, igual que la migración)
+  minutos_por_sesion       integer       NULL,            -- ENT-126 (al final, igual que la migración)
   CONSTRAINT pk_perfil_entrenamiento PRIMARY KEY (id_perfil),
-  CONSTRAINT ck_perfil_entrenamiento_minutos CHECK (minutos_por_sesion BETWEEN 15 AND 240),
+  CONSTRAINT ck_perfil_entrenamiento_minutos CHECK (minutos_por_sesion IS NULL OR minutos_por_sesion BETWEEN 15 AND 240),
   CONSTRAINT fk_perfil_entrenamiento_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT ck_perfil_entrenamiento_1 CHECK (dias_por_semana BETWEEN 1 AND 7),
   CONSTRAINT ck_perfil_entrenamiento_objetivo CHECK (objetivo IN ('fuerza', 'hipertrofia', 'perdida_grasa', 'resistencia', 'salud')),

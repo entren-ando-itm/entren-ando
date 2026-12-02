@@ -44,7 +44,8 @@ class _FormularioPerfilState extends ConsumerState<_FormularioPerfil> {
   late String? _objetivo = widget.inicial?.objetivo;
   late String? _nivel = widget.inicial?.nivel;
   // ENT-126: duración de la sesión (no se pierde al guardar).
-  late int _minutos = widget.inicial?.minutosPorSesion ?? 60;
+  /// null = sin límite (sesión completa).
+  late int? _minutos = widget.inicial?.minutosPorSesion;
   late final TextEditingController _dias =
       TextEditingController(text: widget.inicial?.diasPorSemana.toString() ?? '');
   late final TextEditingController _notas =
@@ -158,12 +159,12 @@ class _FormularioPerfilState extends ConsumerState<_FormularioPerfil> {
               FilaAjuste(
                 titulo: 'Duración',
                 icono: Icons.timer_outlined,
-                fin: _valor(context, duracionesSesion[_minutos] ?? '$_minutos minutos'),
+                fin: _valor(context, duracionesSesion[_minutos ?? sinLimite] ?? '$_minutos minutos'),
                 alTocar: () => _elegir(
                   'Duración de la sesión',
                   {for (final d in duracionesSesion.entries) '${d.key}': d.value},
-                  '$_minutos',
-                  (v) => _minutos = int.parse(v),
+                  '${_minutos ?? sinLimite}',
+                  (v) => _minutos = minutosDeOpcion(int.parse(v)),
                 ),
               ),
             ],
