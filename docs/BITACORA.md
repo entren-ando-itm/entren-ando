@@ -123,7 +123,7 @@ Lo que ya se acordó. La IA no debe proponer lo contrario sin hablarlo en el dai
     (completos + ½ parciales) ÷ días que tocaba entrenar. Descansos y hoy sin registro no cuentan.
 20. **Duración de la sesión (ENT-126, aprobado por el PO el 2 de diciembre):** nueva columna
     `perfil_entrenamiento.minutos_por_sesion` (15 a 240; NULL = sin límite, sesión completa).
-    En Primeros pasos y Editar perfil hay "Sin límite (sesión completa)". Con poco tiempo la IA usa
+    En Primeros pasos y Editar perfil hay "Sin límite" (sesión completa). Con poco tiempo la IA usa
     menos ejercicios e intercala músculos opuestos en superserie. Base local versión 2
     (`BaseDatos.migraciones`), `supabase/ajustes_ent126.sql` y `docs/09_MySQL_creacion_tablas.sql`.
     Va al prompt de `generar-rutina` para que la rutina quepa en ese tiempo.
