@@ -407,6 +407,13 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Ángel · nube, red, sincronización y comidas (`supabase/`, `lib/core/conectividad`, `lib/core/sync`, `lib/features/nube`, `lib/features/nutricion`)
 
+* **2026-12-01 · ENT-67 · Ángel · PR #42**
+  Qué: `docs/reportes/sprint4.md`, corte al 1 de diciembre: estado y puntos del Sprint 4 (39), la
+  velocidad de los 4 sprints (28, 21, 36 y el 4 al cierre) e impedimentos. También el cierre del
+  Sprint 3 en `sprint3.md` (36 de 36).
+  Para el siguiente: al cierre se completan los puntos del Sprint 4, los burndown y la retrospectiva
+  final; Pablo lo usa para el PDF (ENT-63).
+
 * **2026-12-01 · ENT-65 (ENT-110, ENT-111) · Ángel · PR #41**
   Qué: escaneo de comida con IA en la pestaña Comidas. "Escanear con cámara" abre una hoja con nota
   opcional y "Tomar foto"; la foto se comprime con `image_picker` (1280 px, calidad 70, menos de
