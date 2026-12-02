@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/db/fechas.dart';
 import '../../core/diseno.dart';
+import '../entrenamiento/refrescar_hoy.dart';
 import 'calendario_repositorio.dart';
 import 'override/antiguedad.dart';
 import 'override/override_repositorio.dart';
@@ -184,7 +185,7 @@ class PantallaCalendario extends ConsumerWidget {
         const SizedBox(height: 18),
         Text(
           'Los días se pintan solos al terminar la rutina. Toca un día para ver qué hiciste '
-          'o, si es de los últimos $diasEditables, marcarlo después.',
+          'o, si es de los últimos $diasEditables, cambiar cómo quedó.',
           style: textos.bodySmall,
         ),
         // ENT-108: solo en debug, para medir que cargue en menos de 1.5 s.
@@ -260,7 +261,7 @@ class _HojaDetalle extends ConsumerWidget {
               if (dia.estado != EstadoDia.sinActividad) {
                 return const Aviso('No registraste entrenamiento este día.', icono: Icons.info_outline_rounded);
               }
-              if (!sePuedeEditar(fechaTexto)) {
+              if (!puedeOverride(fechaTexto)) {
                 return const Aviso(
                   'Ya pasaron más de $diasEditables días: este día no se puede cambiar.',
                   icono: Icons.lock_outline_rounded,
@@ -334,6 +335,21 @@ class _HojaDetalle extends ConsumerWidget {
                     ),
                     const SizedBox(height: Medidas.espacio2),
                   ],
+                  // ENT-70 criterio 5: pasar un día pasado entre Completo y Parcial.
+                  if (puedeOverride(Fechas.fecha(dia.fecha)) &&
+                      (d.estado == 'completa' || d.estado == 'parcial')) ...[
+                    const SizedBox(height: Medidas.espacio3),
+                    const EtiquetaSeccion('Cambiar cómo quedó el día'),
+                    const SizedBox(height: Medidas.espacio2),
+                    SelectorSegmentos<String>(
+                      opciones: const [
+                        OpcionSegmento(valor: 'completa', texto: 'Completo'),
+                        OpcionSegmento(valor: 'parcial', texto: 'Parcial'),
+                      ],
+                      valor: d.estado,
+                      alCambiar: (estado) => _cambiarEstado(context, ref, Fechas.fecha(dia.fecha), estado),
+                    ),
+                  ],
                   if (d.comentario != null) ...[
                     const SizedBox(height: Medidas.espacio2),
                     Text('"${d.comentario}"', style: textos.bodySmall),
@@ -354,8 +370,22 @@ class _HojaDetalle extends ConsumerWidget {
     try {
       final repositorio = await ref.read(overrideRepositorioProvider.future);
       await repositorio?.forzarCompletado(fecha);
-      ref.invalidate(mesCalendarioProvider(DateTime.utc(dia.fecha.year, dia.fecha.month)));
-      ref.invalidate(detalleDiaProvider(fecha));
+      // Repinta el mes, el detalle y el resumen del mes (ENT-71).
+      refrescarSesionDeHoy(ref);
+      if (context.mounted) Navigator.pop(context);
+    } catch (error) {
+      if (!context.mounted) return;
+      final mensaje = error is StateError ? error.message : '$error';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+    }
+  }
+
+  /// Pasa un día pasado a Completo o Parcial (misma sesión, es_override = 1).
+  Future<void> _cambiarEstado(BuildContext context, WidgetRef ref, String fecha, String estado) async {
+    try {
+      final repositorio = await ref.read(overrideRepositorioProvider.future);
+      await repositorio?.cambiarEstado(fecha, estado);
+      refrescarSesionDeHoy(ref);
       if (context.mounted) Navigator.pop(context);
     } catch (error) {
       if (!context.mounted) return;

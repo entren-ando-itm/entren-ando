@@ -510,14 +510,20 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Paola · entrenamiento del día y calendario (`lib/features/entrenamiento`, `lib/features/calendario`)
 
-* **2026-11-25 · ENT-70 (ENT-117, ENT-118) · Paola · PR #(pendiente)**
-  Qué: en la hoja de un día gris de los últimos 30 días aparece "Forzar a completado": crea la
+* **2026-11-25 · ENT-70 (ENT-117, ENT-118) · Paola · PR #30**
+  Qué: en la hoja de un día pasado de los últimos 30: si está gris, "Forzar a completado" crea la
   sesión con `es_override = 1` y estado 'completa', copiando ejercicios y series de la última sesión
-  del mismo día de la rutina (o los objetivos si no hay) y el día pasa a verde al instante. Con más de
-  30 días el botón no aparece y sale "este día no se puede cambiar"; los días futuros no se tocan.
-  Por qué / decisión: la regla vive en una sola función, `diasDeAntiguedad` / `sePuedeEditar`
-  (`lib/features/calendario/override/antiguedad.dart`, hora de Ciudad de México, días naturales), igual
-  que la valida la nube (decisión 17). Pruebas en `test/antiguedad_test.dart`.
+  del mismo día de la rutina y completando con los objetivos las series que falten (o solo los
+  objetivos si no hay sesión previa); si está verde o naranja, un selector lo pasa a Completo o
+  Parcial en la misma sesión (`es_override = 1`, sin borrar series). El día cambia de color al
+  instante (`refrescarSesionDeHoy`). Con más de 30 días, hoy o días futuros no hay override.
+  Por qué / decisión: la regla de los 30 días vive en `diasDeAntiguedad` / `sePuedeEditar`
+  (`lib/features/calendario/override/antiguedad.dart`, días naturales, hora de Ciudad de México,
+  decisión 17); el override además pide al menos 1 día (`puedeOverride`), así `sePuedeEditar` sigue
+  sirviendo a la bitácora para hoy. Solo se fuerza un día dentro de `fecha_inicio`/`fecha_fin` del
+  ciclo. Las series forzadas llevan `completada_en` para que las cuenten el feedback (ENT-68) y el
+  resumen (ENT-71). `comentario` queda para el usuario. Pruebas en `test/antiguedad_test.dart` y
+  `test/override_test.dart`.
   Para el siguiente: si otro módulo necesita saber si un día se puede editar, usa `sePuedeEditar`.
 
 * **2026-11-25 · ENT-60 (ENT-106, ENT-107, ENT-108) · Paola · PR #27**
