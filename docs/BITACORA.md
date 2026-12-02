@@ -381,6 +381,13 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Ángel · nube, red, sincronización y comidas (`supabase/`, `lib/core/conectividad`, `lib/core/sync`, `lib/features/nube`, `lib/features/nutricion`)
 
+* **2026-12-01 · ENT-67 · Ángel · PR #42**
+  Qué: `docs/reportes/sprint4.md`, corte al 1 de diciembre: estado y puntos del Sprint 4 (39), la
+  velocidad de los 4 sprints (28, 21, 36 y el 4 al cierre) e impedimentos. También el cierre del
+  Sprint 3 en `sprint3.md` (36 de 36).
+  Para el siguiente: al cierre se completan los puntos del Sprint 4, los burndown y la retrospectiva
+  final; Pablo lo usa para el PDF (ENT-63).
+
 * **2026-11-23 · ENT-56 · Ángel · PR #22**
   Qué: `docs/reportes/sprint3.md`, corte al 23 de noviembre (día 1): estado y puntos de cada historia
   (28 comprometidos, 7 en revisión) e impedimentos.

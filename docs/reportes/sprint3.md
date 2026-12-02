@@ -13,7 +13,7 @@ GitHub ese día. Se actualiza al cierre del sprint para la revisión.
 > Calendario semáforo, rutina generada con IA, Premium de prueba y sincronización completa entre el
 > celular y la nube.
 
-**¿Se cumplió?** Todavía no (es el primer día). Al corte, la sincronización completa ya está en
+**¿Se cumplió?** Sí: al cierre todas las historias quedaron en Hecho (ver la sección 3). Al corte del día 1, la sincronización completa ya está en
 revisión; el calendario, la rutina con IA y Premium están por hacer.
 
 ## 2. Historias del sprint
@@ -61,10 +61,14 @@ Pablo. Están juntas en el PR #18 (cuenta: inicio de sesión, aviso de privacida
 
 Comprometidos: **28 puntos**. Terminados al corte: **0**; en revisión: **7**.
 
+**Cierre (29 de noviembre, Jira):** el sprint se cerró con **36 de 36 puntos terminados**: los 28
+del plan, más ENT-41 a ENT-43 que pasaron del Sprint 2 (7) y ENT-127 (1), que se agregó durante
+el sprint.
+
 | Sprint | Puntos comprometidos | Puntos terminados |
 | --- | --- | --- |
-| Sprint 2 | sin puntos en Jira | — |
-| Sprint 3 | 28 | *al cierre* |
+| Sprint 2 | 28 | 21 (ENT-41 a ENT-43 pasaron al Sprint 3) |
+| Sprint 3 | 36 | 36 |
 
 ## 4. Gráfica de trabajo pendiente (burndown)
 
