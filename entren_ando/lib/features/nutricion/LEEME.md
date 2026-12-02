@@ -19,6 +19,20 @@ Reglas:
 
 ## Para ENT-65 (escaneo con IA)
 
+> **Cambio del 1 de diciembre (PO):** la función de Supabase `escanear-comida` (ENT-109) la hace
+> Pablo y ya está en `supabase/functions/escanear-comida`. Aquí solo van la cámara y la pantalla
+> (ENT-110 y ENT-111). **No programes otra función ni llames a Gemini desde la app.**
+>
+> * Llamada: `Supabase.instance.client.functions.invoke('escanear-comida', body: {'imagen_base64': ..., 'mime': 'image/jpeg', 'texto': ...})`
+>   con la sesión iniciada; espera máximo 25 s. Foto comprimida a menos de 1 MB y no se guarda.
+> * 200: `id_solicitud`, `descripcion`, `calorias`, `proteinas_g`, `carbohidratos_g`, `grasas_g` y
+>   `restantes` (escaneos que quedan hoy; `null` en Premium). Se abre la vista para corregir y se
+>   guarda `registro_comida` con `origen = 'ia'` y ese `id_solicitud`.
+> * Errores: siempre traen `error` en español para mostrarlo tal cual. 429 con
+>   `codigo: 'limite_escaneos'` → ofrecer registro manual o Premium; 422 `no_es_comida` (no cuenta);
+>   409 `sin_sincronizar`; 400 foto inválida o pesada; 401 sin sesión; 504 la IA no respondió.
+> * El límite lo cuenta el servidor (`plan.max_escaneos_dia`); en la app solo se muestra.
+
 * El botón "Escanear con cámara" ya está con `BotonConRed` y `alPresionar: null`; ENT-65 le pone
   la acción y el texto "Escaneos con IA hoy: 1 de 3 · plan Gratuito" debajo.
 * Los escaneos del día se cuentan en `solicitud_ia` con `tipo = 'escaneo'`. El usuario demo ya trae
