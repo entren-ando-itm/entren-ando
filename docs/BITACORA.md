@@ -455,7 +455,7 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Axel · perfil, catálogo, rutinas e IA (`lib/features/perfil`, `lib/features/rutinas`, `lib/features/ia`)
 
-* **2026-12-02 · ENT-66 (ENT-112) · Axel · PR #(pendiente)**
+* **2026-12-02 · ENT-66 (ENT-112) · Axel · PR #40**
   Qué: notificación local "Ya está tu feedback semanal/mensual" cuando la sincronización baja un
   `feedback_ia` sin leer (`lib/features/ia/feedback/aviso_feedback.dart`). Una sola aunque lleguen
   varios; los ids avisados se guardan por usuario en shared_preferences, así nunca se repite. Al
