@@ -10,6 +10,7 @@ import '../db/base_datos.dart';
 import '../db/usuario_actual.dart';
 import 'marcas_sync.dart';
 import 'motor_sync.dart';
+import '../../features/ia/feedback/aviso_feedback.dart';
 
 enum FaseSync {
   /// Faltan las llaves de Supabase (.env).
@@ -174,6 +175,8 @@ class Sincronizacion extends Notifier<EstadoSync> {
               .conBajadas(await motor.bajarCambios(idUsuario, marcas), const [])
           : await motor.sincronizar(idUsuario, marcas);
       if (todo) await marcas.guardarSincronizacion(idUsuario, DateTime.now());
+      // ENT-66: si bajó un feedback nuevo, una notificación.
+      if (resultado.bajadas > 0) await AvisoFeedback.revisar(bd, idUsuario);
       // Llegaron datos de la nube: las pantallas los vuelven a leer.
       if (resultado.bajadas > 0 || resultado.descartadas > 0) ref.invalidate(baseDatosProvider);
       _poner(EstadoSync(
