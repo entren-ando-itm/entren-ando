@@ -234,7 +234,7 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
 
-* **2026-11-30 · Arreglo base cerrada · Pablo · PR pendiente**
+* **2026-11-30 · Arreglo base cerrada · Pablo · PR #34**
   Qué: `BaseDatos.instancia()` comprueba la conexión con `SELECT 1` (no basta `isOpen`),
   `baseDatosProvider` la revisa al volver a la app y se reabre sola, y la tarea en segundo plano
   (`segundo_plano.dart`, de Ángel) abre su propia conexión con `abrirAparte()` y la cierra al terminar.
@@ -242,6 +242,37 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
   (`MarcasSync.borrarTodas()`): antes solo se bajaba lo cambiado después de la marca vieja y la base
   quedaba incompleta (por ejemplo, un ciclo con solo el jueves).
   Para el siguiente: no compartas la conexión de la app fuera del isolate principal.
+
+* **2026-11-29 · ENT-68 (ENT-113, ENT-114, ENT-115) · Pablo · PR pendiente**
+  Qué: Edge Function `generar-feedback` (solo servidor; la pantalla es ENT-69). Junta sesiones,
+  series hechas (`completada_en` no nulo), alias y lesiones; `logica.ts` cuenta días por color,
+  volumen y **estancamiento** (mismo peso máximo 3 semanas seguidas) y Gemini solo redacta el
+  mensaje. Sin entrenamientos guarda un mensaje fijo sin llamar a Gemini. Modo usuario
+  (`{"ahora": true}`, 1 al día y 3 para el demo; solo si hay datos nuevos) y modo programado con pg_cron (semanal Premium, mensual
+  Gratuito; no repite periodos). Los días sin sesión que no tocaba entrenar según el ciclo activo
+  cuentan como descanso, no como grises.
+  Por qué / decisión (PO): el estancamiento lo calcula el código, no la IA; la generación
+  inmediata analiza "hasta hoy" según el plan.
+  Decisión del PO (30/11): el código compara con el periodo anterior (días, volumen y quién
+  subió de peso), detecta patrones solo si se repiten 3 de 4 semanas (una o dos son mala racha),
+  resume comida y macros contra un estimado aproximado para el objetivo (Mifflin-St Jeor, 1.6–2.2 g
+  de proteína por kg) y el cambio de peso; Gemini da máximo un tip de comida como sugerencia.
+  Para el siguiente: publicar con `supabase functions deploy generar-feedback --no-verify-jwt`
+  (pg_cron no manda JWT) y correr `supabase/ajustes_ent68.sql` en el SQL Editor (pg_net, Vault y
+  cron). Secretos: `GEMINI_API_KEY` y `CRON_SECRETO`. Pruebas: `deno test supabase/functions/generar-feedback`.
+  Las series que se guarden sin `completada_en` no cuentan en el feedback.
+
+* **2026-11-29 · ENT-129 · Pablo · PR pendiente**
+  Qué: `generar-rutina` revisa el plan en el servidor antes de llamar a Gemini (regla A del PO): en
+  Gratuito, si ya hay un ciclo sin borrar o una rutina con IA completada, responde 403 con
+  `codigo: "solo_premium"` y la app muestra "Ver Premium". El límite sale de `plan.max_ciclos_activos`
+  (NULL = Premium), no de un número fijo. Si la cuenta todavía no tiene su fila en la nube responde
+  409 `sin_sincronizar` con un mensaje claro.
+  Por qué: la regla vivía solo en la app; llamando directo a la función se podía saltar.
+  Gemini piensa poco (`thinkingLevel: low`) y sus intentos comparten 27 s para caber en los 30 s de la app.
+  Para el siguiente: publicar con `supabase functions deploy generar-rutina`; pruebas con
+  `deno test supabase/functions/generar-rutina`. Toca `lib/features/ia/rutina` (antes de Axel; la IA
+  pasó a Pablo en el Sprint 4).
 
 * **2026-11-26 · ENT-121 · Pablo · PR #29**
   Qué: la pantalla del ejercicio muestra las series una por una ("Serie 2 de 4", barra de avance y
