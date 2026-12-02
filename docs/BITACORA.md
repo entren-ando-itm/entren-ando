@@ -119,6 +119,8 @@ Lo que ya se acordó. La IA no debe proponer lo contrario sin hablarlo en el dai
 18. **Bajar cambios (ENT-53):** por tabla, desde la última marca (`actualizado_en`, en
     shared_preferences); en conflicto gana el más reciente; una vez al día se revisa todo, porque un
     cambio hecho sin red llega a la nube con su hora vieja.
+19. **Cumplimiento del mes (ENT-71):** un día parcial cuenta como medio día:
+    (completos + ½ parciales) ÷ días que tocaba entrenar. Descansos y hoy sin registro no cuentan.
 
 ---
 
@@ -156,6 +158,11 @@ platican en la planeación. Ya están en Jira: ENT-121 a ENT-128.
 ## Trampas conocidas
 
 Problemas que ya le pasaron a alguien, con su solución.
+
+* **`DatabaseException(database_closed)` al volver a la app:** la sincronización en segundo plano
+  compartía la conexión de la app y la dejaba cerrada. Ya no pasa: usa `BaseDatos.abrirAparte()` y
+  `baseDatosProvider` reabre la base al volver si se cerró. Si usas la base en otro isolate, nunca
+  uses `BaseDatos.instancia()` ahí.
 
 * **Emulador en negro o muy lento:** Pixel 4 con API 34, Graphics en **Software**, RAM 2048 MB y VM
   heap 512 MB.
@@ -230,6 +237,64 @@ Lo que un módulo ya ofrece a los demás. Úsalo en vez de programarlo otra vez.
 Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
+
+* **2026-11-30 · ENT-131 · Pablo · PR #38**
+  Qué: tarjeta "¿Tu comida alcanza?" en Mensajes de la IA (`comida_alcanza.dart`): promedio diario
+  de proteína y calorías (7 días Premium, 30 Gratuito) contra lo que necesitas, con la misma fórmula
+  que `estimarNecesidades` del servidor. Si falta peso/estatura o comidas, dice qué registrar.
+  Para el siguiente: si cambias la fórmula, cámbiala también en `generar-feedback/logica.ts`.
+
+* **2026-11-30 · ENT-69 (ENT-115, ENT-116) · Pablo · PR #35**
+  Qué: Perfil → "Mensajes de la IA" (`/perfil/feedback`): lista del más nuevo al más viejo con tipo y
+  periodo ("Semanal · 23 al 29 de noviembre"), "Sin leer" y "Estancamiento"; al tocar uno se abre
+  completo en una hoja y se marca `leido = 1`. Funciona sin internet. "Generar feedback ahora"
+  (con `BotonConRed`) llama a `generar-feedback` y sincroniza para bajar el mensaje.
+  Arriba de la lista, "Tu semana vs la anterior" (30 días en Gratuito): días completos, volumen,
+  peso corporal y hasta 3 ejercicios que subieron de peso, calculado en el celular
+  (`comparacionProvider`, `calcularComparacion`), igual que lo que recibe la IA (decisión del PO del 30/11).
+  Para el siguiente: `feedbacksSinLeerProvider` cuenta los no leídos (para ENT-66). La pantalla no
+  está en `docs/pantallas/`; se armó con `Tarjeta`, `Pastilla`, `Aviso` y la hoja inferior. Toca
+  `pantalla_perfil.dart` (Axel) para agregar la fila.
+
+* **2026-11-30 · Arreglo base cerrada · Pablo · PR #34**
+  Qué: `BaseDatos.instancia()` comprueba la conexión con `SELECT 1` (no basta `isOpen`),
+  `baseDatosProvider` la revisa al volver a la app y se reabre sola, y la tarea en segundo plano
+  (`segundo_plano.dart`, de Ángel) abre su propia conexión con `abrirAparte()` y la cierra al terminar.
+  Además, cuando la base se crea de nuevo se borran las marcas de sincronización
+  (`MarcasSync.borrarTodas()`): antes solo se bajaba lo cambiado después de la marca vieja y la base
+  quedaba incompleta (por ejemplo, un ciclo con solo el jueves).
+  Para el siguiente: no compartas la conexión de la app fuera del isolate principal.
+
+* **2026-11-29 · ENT-68 (ENT-113, ENT-114, ENT-115) · Pablo · PR pendiente**
+  Qué: Edge Function `generar-feedback` (solo servidor; la pantalla es ENT-69). Junta sesiones,
+  series hechas (`completada_en` no nulo), alias y lesiones; `logica.ts` cuenta días por color,
+  volumen y **estancamiento** (mismo peso máximo 3 semanas seguidas) y Gemini solo redacta el
+  mensaje. Sin entrenamientos guarda un mensaje fijo sin llamar a Gemini. Modo usuario
+  (`{"ahora": true}`, 1 al día y 3 para el demo; solo si hay datos nuevos) y modo programado con pg_cron (semanal Premium, mensual
+  Gratuito; no repite periodos). Los días sin sesión que no tocaba entrenar según el ciclo activo
+  cuentan como descanso, no como grises.
+  Por qué / decisión (PO): el estancamiento lo calcula el código, no la IA; la generación
+  inmediata analiza "hasta hoy" según el plan.
+  Decisión del PO (30/11): el código compara con el periodo anterior (días, volumen y quién
+  subió de peso), detecta patrones solo si se repiten 3 de 4 semanas (una o dos son mala racha),
+  resume comida y macros contra un estimado aproximado para el objetivo (Mifflin-St Jeor, 1.6–2.2 g
+  de proteína por kg) y el cambio de peso; Gemini da máximo un tip de comida como sugerencia.
+  Para el siguiente: publicar con `supabase functions deploy generar-feedback --no-verify-jwt`
+  (pg_cron no manda JWT) y correr `supabase/ajustes_ent68.sql` en el SQL Editor (pg_net, Vault y
+  cron). Secretos: `GEMINI_API_KEY` y `CRON_SECRETO`. Pruebas: `deno test supabase/functions/generar-feedback`.
+  Las series que se guarden sin `completada_en` no cuentan en el feedback.
+
+* **2026-11-29 · ENT-129 · Pablo · PR pendiente**
+  Qué: `generar-rutina` revisa el plan en el servidor antes de llamar a Gemini (regla A del PO): en
+  Gratuito, si ya hay un ciclo sin borrar o una rutina con IA completada, responde 403 con
+  `codigo: "solo_premium"` y la app muestra "Ver Premium". El límite sale de `plan.max_ciclos_activos`
+  (NULL = Premium), no de un número fijo. Si la cuenta todavía no tiene su fila en la nube responde
+  409 `sin_sincronizar` con un mensaje claro.
+  Por qué: la regla vivía solo en la app; llamando directo a la función se podía saltar.
+  Gemini piensa poco (`thinkingLevel: low`) y sus intentos comparten 27 s para caber en los 30 s de la app.
+  Para el siguiente: publicar con `supabase functions deploy generar-rutina`; pruebas con
+  `deno test supabase/functions/generar-rutina`. Toca `lib/features/ia/rutina` (antes de Axel; la IA
+  pasó a Pablo en el Sprint 4).
 
 * **2026-11-26 · ENT-121 · Pablo · PR #29**
   Qué: la pantalla del ejercicio muestra las series una por una ("Serie 2 de 4", barra de avance y
@@ -448,24 +513,32 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Paola · entrenamiento del día y calendario (`lib/features/entrenamiento`, `lib/features/calendario`)
 
-* **2026-11-25 · ENT-71 (ENT-119, ENT-120) · Paola · PR #(pendiente)**
+* **2026-11-25 · ENT-71 (ENT-119, ENT-120) · Paola · PR #31**
   Qué: debajo del calendario, "Resumen del mes": cumplimiento (%), volumen levantado (kg) y los 3
-  ejercicios con más progreso (primera contra última serie del mes). Los días por color ya están en
-  la leyenda.
-  Por qué / decisión: cumplimiento = (completos + ½ parciales) ÷ días que tocaba entrenar; los
-  descansos no cuentan. Progreso solo con peso (los de peso corporal no entran). Una sola consulta
-  de series del mes y la función pura `calcularResumen` (pruebas en `test/resumen_mes_test.dart`).
+  ejercicios con más progreso. Los días por color ya están en la leyenda.
+  Por qué / decisión: cumplimiento = (completos + ½ parciales) ÷ días que tocaba entrenar (decisión 19);
+  hoy no cuenta mientras siga sin registro. Progreso = el peso más alto de la primera sesión del mes
+  contra el de la última ("60 → 70 kg"); sin peso, lo mismo con repeticiones ("8 → 12 reps"); se
+  ordena por mejora relativa. Solo cuentan las series con `completada_en`, igual que `generar-feedback`
+  (ENT-68). Una sola consulta (`consultaSeriesDelMes`) y la función pura `calcularResumen` (pruebas en
+  `test/resumen_mes_test.dart`).
   Para el siguiente: el resumen no está en `docs/pantallas/`; se armó con `TarjetaDato`, `Tarjeta` y
-  `Pastilla` (avisar a Pablo para agregarlo al lienzo).
+  `Pastilla` (Pablo lo agrega al lienzo).
 
-* **2026-11-25 · ENT-70 (ENT-117, ENT-118) · Paola · PR #(pendiente)**
-  Qué: en la hoja de un día gris de los últimos 30 días aparece "Forzar a completado": crea la
+* **2026-11-25 · ENT-70 (ENT-117, ENT-118) · Paola · PR #30**
+  Qué: en la hoja de un día pasado de los últimos 30: si está gris, "Forzar a completado" crea la
   sesión con `es_override = 1` y estado 'completa', copiando ejercicios y series de la última sesión
-  del mismo día de la rutina (o los objetivos si no hay) y el día pasa a verde al instante. Con más de
-  30 días el botón no aparece y sale "este día no se puede cambiar"; los días futuros no se tocan.
-  Por qué / decisión: la regla vive en una sola función, `diasDeAntiguedad` / `sePuedeEditar`
-  (`lib/features/calendario/override/antiguedad.dart`, hora de Ciudad de México, días naturales), igual
-  que la valida la nube (decisión 17). Pruebas en `test/antiguedad_test.dart`.
+  del mismo día de la rutina y completando con los objetivos las series que falten (o solo los
+  objetivos si no hay sesión previa); si está verde o naranja, un selector lo pasa a Completo o
+  Parcial en la misma sesión (`es_override = 1`, sin borrar series). El día cambia de color al
+  instante (`refrescarSesionDeHoy`). Con más de 30 días, hoy o días futuros no hay override.
+  Por qué / decisión: la regla de los 30 días vive en `diasDeAntiguedad` / `sePuedeEditar`
+  (`lib/features/calendario/override/antiguedad.dart`, días naturales, hora de Ciudad de México,
+  decisión 17); el override además pide al menos 1 día (`puedeOverride`), así `sePuedeEditar` sigue
+  sirviendo a la bitácora para hoy. Solo se fuerza un día dentro de `fecha_inicio`/`fecha_fin` del
+  ciclo. Las series forzadas llevan `completada_en` para que las cuenten el feedback (ENT-68) y el
+  resumen (ENT-71). `comentario` queda para el usuario. Pruebas en `test/antiguedad_test.dart` y
+  `test/override_test.dart`.
   Para el siguiente: si otro módulo necesita saber si un día se puede editar, usa `sePuedeEditar`.
 
 * **2026-11-25 · ENT-60 (ENT-106, ENT-107, ENT-108) · Paola · PR #27**

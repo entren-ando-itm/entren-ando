@@ -27,6 +27,7 @@ import 'features/perfil/pantalla_equipo.dart';
 import 'features/perfil/pantalla_mediciones.dart';
 import 'features/perfil/pantalla_perfil.dart';
 import 'features/rutinas/alternativas/pantalla_alternativas.dart';
+import 'features/ia/feedback/pantalla_feedback.dart';
 import 'features/ia/rutina/pantalla_rutina_ia.dart';
 import 'features/rutinas/pantalla_ciclo.dart';
 import 'features/rutinas/pantalla_ciclos.dart';
@@ -174,6 +175,12 @@ final GoRouter rutas = GoRouter(
                   parentNavigatorKey: navegadorRaiz,
                   builder: (context, state) => const GaleriaComponentes(),
                 ),
+              // ENT-69: mensajes de feedback de la IA.
+              GoRoute(
+                path: 'feedback',
+                parentNavigatorKey: navegadorRaiz,
+                builder: (context, state) => const PantallaFeedback(),
+              ),
               // Respaldo en la nube: estado y "Sincronizar ahora" (ENT-54).
               GoRoute(
                 path: 'respaldo',
