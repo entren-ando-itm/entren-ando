@@ -55,7 +55,36 @@ export const MENSAJES = {
   respuestaRara: 'La IA respondió algo que no se pudo leer. Intenta de nuevo o crea tu rutina a mano.',
   noConfigurada: 'La IA no está configurada en el servidor. Avísale al equipo.',
   sinEjercicios: 'La IA no propuso ejercicios del catálogo. Intenta de nuevo o crea tu rutina a mano.',
+  soloPremium: 'La rutina con IA es parte de Premium.',
+  sinSincronizar: 'Tu cuenta todavía no se sincroniza. Conéctate a internet, espera unos segundos e intenta de nuevo.',
 } as const;
+
+/** Código que acompaña al 403 para que la app ofrezca "Ver Premium" (ENT-129). */
+export const CODIGO_SOLO_PREMIUM = 'solo_premium';
+
+/** Código del 409 cuando la cuenta aún no tiene su fila en la nube (ENT-129). */
+export const CODIGO_SIN_SINCRONIZAR = 'sin_sincronizar';
+
+/** Lo que el servidor sabe del usuario para aplicar la regla A del PO (ENT-129). */
+export interface UsoRutinaIa {
+  /** plan.max_ciclos_activos del plan del usuario; null = ilimitado (Premium). */
+  maxCiclosActivos: number | null;
+  /** Ciclos del usuario con eliminado = false. */
+  ciclosSinBorrar: number;
+  /** solicitud_ia de tipo rutina con estado completada. */
+  rutinasIaCompletadas: number;
+}
+
+/**
+ * Regla A (decisión del PO del 26 de noviembre): en Gratuito la IA arma solo
+ * la primera rutina; regenerar es de Premium. El límite sale de la tabla plan,
+ * no de un número fijo: cualquier plan con max_ciclos_activos no nulo se trata
+ * como Gratuito. Devuelve true si hay que responder 403 sin llamar a Gemini.
+ */
+export function bloquearRutinaIa(uso: UsoRutinaIa): boolean {
+  if (uso.maxCiclosActivos === null) return false; // Premium: sin este límite
+  return uso.ciclosSinBorrar > 0 || uso.rutinasIaCompletadas > 0;
+}
 
 const OBJETIVOS = ['fuerza', 'hipertrofia', 'perdida_grasa', 'resistencia', 'salud'];
 const NIVELES = ['principiante', 'intermedio', 'avanzado'];

@@ -91,7 +91,13 @@ class _PantallaRutinaIaState extends ConsumerState<PantallaRutinaIa> {
         const SizedBox(height: Medidas.espacio5),
         Aviso(error.mensaje, icono: Icons.error_outline_rounded),
         const SizedBox(height: Medidas.espacio5),
-        if (error.irAPerfil)
+        if (error.verPremium)
+          BotonPrincipal(
+            texto: 'Ver Premium',
+            icono: Icons.workspace_premium_outlined,
+            alPresionar: () => context.pushReplacement('/perfil/premium'),
+          )
+        else if (error.irAPerfil)
           BotonPrincipal(
             texto: 'Completar mi perfil',
             icono: Icons.flag_outlined,
