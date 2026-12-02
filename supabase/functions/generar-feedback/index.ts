@@ -190,7 +190,9 @@ async function juntarDatos(db: SupabaseClient, idUsuario: string, periodo: Perio
   const ultima = mediciones[0];
   const { data: filaUsuario } = await db.from('usuario').select('sexo, fecha_nacimiento')
     .eq('id_usuario', idUsuario).maybeSingle();
-  const diasPorSemana = perfil?.dias_por_semana ?? 3;
+  // Los días que de verdad tiene su rutina; el perfil solo si no hay ciclo activo
+  // (el perfil puede decir 5 y la rutina tener 3).
+  const diasPorSemana = diasEntreno && diasEntreno.length > 0 ? diasEntreno.length : (perfil?.dias_por_semana ?? 3);
 
   return {
     periodo,
