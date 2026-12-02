@@ -234,6 +234,12 @@ Cada quien agrega su entrada **arriba** de su sección (la más nueva primero).
 
 ### Pablo · base, diseño y cuenta (`lib/core/db`, `lib/core/tema`, `lib/core/componentes`, `lib/features/cuenta`)
 
+* **2026-11-30 · ENT-131 · Pablo · PR #38**
+  Qué: tarjeta "¿Tu comida alcanza?" en Mensajes de la IA (`comida_alcanza.dart`): promedio diario
+  de proteína y calorías (7 días Premium, 30 Gratuito) contra lo que necesitas, con la misma fórmula
+  que `estimarNecesidades` del servidor. Si falta peso/estatura o comidas, dice qué registrar.
+  Para el siguiente: si cambias la fórmula, cámbiala también en `generar-feedback/logica.ts`.
+
 * **2026-11-30 · ENT-69 (ENT-115, ENT-116) · Pablo · PR #35**
   Qué: Perfil → "Mensajes de la IA" (`/perfil/feedback`): lista del más nuevo al más viejo con tipo y
   periodo ("Semanal · 23 al 29 de noviembre"), "Sin leer" y "Estancamiento"; al tocar uno se abre
